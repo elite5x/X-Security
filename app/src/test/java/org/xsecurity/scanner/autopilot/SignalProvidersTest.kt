@@ -31,6 +31,26 @@ class SignalProvidersTest {
     }
 
     @Test
+    fun packerMarkersStayUnknownAndNeverBecomeKnownBad() {
+        val packerOnly = ScanResult(
+            status = ScanStatus.THREATS_FOUND,
+            filePath = "/tmp/a.apk",
+            fileName = "a.apk",
+            fileSize = 10,
+            threats = listOf(
+                ThreatMatch("YARA", "Android_Packer_Jiagu"),
+                ThreatMatch("ClamAV", "Android.Packer.Jiagu")
+            )
+        )
+
+        val signal = ScannerVerdictProvider.classify(listOf(packerOnly))
+
+        assertEquals(SecuritySignal.Verdict.UNKNOWN, signal.verdict)
+        assertEquals(SecuritySignal.Risk.HIGH, signal.risk)
+        assertEquals("packer_indicator_only", signal.reasonCode)
+    }
+
+    @Test
     fun partialCleanScanIsUnknownNeverKnownGood_ALI18review() {
         val partialClean = ScanResult(ScanStatus.CLEAN, "/tmp/a.apk", "a.apk", 10, partialScan = true)
 

@@ -79,7 +79,7 @@ export const Navbar: React.FC = () => {
 
           {/* GitHub Source Link */}
           <a
-            href="https://github.com/a23521745-hub/X-Security"
+            href="https://github.com/elite5x/X-Security"
             target="_blank"
             rel="noopener noreferrer"
             className="p-2 rounded-lg border border-white/10 bg-white/5 hover:border-white/30 text-cyber-light hover:text-white transition-all duration-200"
@@ -133,7 +133,7 @@ export const Navbar: React.FC = () => {
           </nav>
           <div className="pt-2 flex flex-col gap-3">
             <a
-              href="https://github.com/a23521745-hub/X-Security"
+              href="https://github.com/elite5x/X-Security"
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center justify-center gap-2 w-full py-2.5 rounded-lg border border-white/10 text-sm font-mono text-cyber-light hover:bg-white/5"

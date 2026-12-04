@@ -38,7 +38,7 @@ object PhishingStore {
      * dosyasinin ham bicimidir; bakimcilar listeyi buradan buyutur.
      */
     const val BLOCKLIST_URL =
-        "https://raw.githubusercontent.com/a23521745-hub/X-Security/main/phishing-blocklist.txt"
+        "https://raw.githubusercontent.com/elite5x/X-Security/main/phishing-blocklist.txt"
 
     private const val PREFS = "xsec_phishing"
     private const val KEY_ETAG = "etag"

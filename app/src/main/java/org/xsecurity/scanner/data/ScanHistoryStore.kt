@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import org.xsecurity.scanner.engine.ThreatClassification
 import org.xsecurity.scanner.engine.ThreatMatch
 import java.io.File
 
@@ -63,6 +64,9 @@ data class ScanHistoryEntry(
     val partialScan: Boolean = false
 ) {
     val isThreats: Boolean get() = status == "THREATS_FOUND"
+    val hasPackerOnlyIndicators: Boolean get() =
+        threats.isNotEmpty() && threatCount <= threats.size &&
+            threats.all { ThreatClassification.isPackerIndicatorName(it.name) }
     val isFailed: Boolean get() = status == "FAILED"
     val isPartial: Boolean get() = partialScan && !isFailed
 }

@@ -77,7 +77,9 @@ sealed class SecurityEvent(open val occurredAtMillis: Long) {
          * record's "scan origin" in the quarantine detail view; a code, never content.
          */
         val origin: String? = null,
-        override val occurredAtMillis: Long = System.currentTimeMillis()
+        override val occurredAtMillis: Long = System.currentTimeMillis(),
+        /** Stable reason for an UNKNOWN result (for example, a non-malware packer indicator). */
+        val verdictReasonCode: String? = null
     ) : SecurityEvent(occurredAtMillis) {
         override val type = Type.FILE_SCAN
         override fun toString(): String = "FileScan(verdict=$verdict, engine=$engine)"

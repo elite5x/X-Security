@@ -63,9 +63,16 @@ class InstallShieldPolicyTest {
     @Test
     fun alertDecisionFollowsResultAndQuietPreference() {
         val infected = AppScanEntry("a", "A", ScanStatus.THREATS_FOUND, threats = listOf(ThreatMatch("YARA", "X")))
+        val indicator = AppScanEntry(
+            "i", "I", ScanStatus.THREATS_FOUND,
+            threats = listOf(ThreatMatch("YARA", "Android_Packer_Jiagu"))
+        )
         val clean = AppScanEntry("b", "B", ScanStatus.CLEAN)
         val failed = AppScanEntry("c", "C", ScanStatus.FAILED, errorMessage = "io")
         assertEquals(InstallShieldPolicy.Alert.THREAT, InstallShieldPolicy.alertFor(infected, quietWhenClean = true))
+        assertEquals(InstallShieldPolicy.Alert.INDICATOR_INFO, InstallShieldPolicy.alertFor(indicator, quietWhenClean = true))
+        assertFalse(indicator.isInfected)
+        assertTrue(indicator.hasFindings)
         assertEquals(InstallShieldPolicy.Alert.THREAT, InstallShieldPolicy.alertFor(infected, quietWhenClean = false))
         assertEquals(InstallShieldPolicy.Alert.NONE, InstallShieldPolicy.alertFor(clean, quietWhenClean = true))
         assertEquals(InstallShieldPolicy.Alert.CLEAN_INFO, InstallShieldPolicy.alertFor(clean, quietWhenClean = false))
@@ -92,6 +99,17 @@ class InstallShieldPolicyTest {
         assertEquals(
             InstallShieldPolicy.Alert.THREAT,
             InstallShieldPolicy.alertFor(partialInfected, quietWhenClean = true)
+        )
+        val unreadableSplit = AppScanEntry(
+            "r", "R", ScanStatus.FAILED,
+            errorMessage = "split unreadable",
+            fileSizeBytes = 200L,
+            bytesScanned = 100L,
+            partialScan = true
+        )
+        assertEquals(
+            InstallShieldPolicy.Alert.PARTIAL_INFO,
+            InstallShieldPolicy.alertFor(unreadableSplit, quietWhenClean = true)
         )
     }
 

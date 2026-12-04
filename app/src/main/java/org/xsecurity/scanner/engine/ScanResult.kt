@@ -8,6 +8,32 @@ data class ThreatMatch(
     val position: Long? = null
 )
 
+/**
+ * A small, explicit distinction between a malware signature and a packer marker.
+ * The shipped Android_Packer_* / Android.Packer.* rules identify packaging tools;
+ * that metadata alone is not evidence that the packaged app is malicious and must
+ * never trigger automatic containment or an uninstall recommendation.
+ */
+object ThreatClassification {
+    private val packerPrefixes = listOf("Android_Packer_", "Android.Packer.")
+
+    fun isPackerIndicator(threat: ThreatMatch): Boolean = isPackerIndicatorName(threat.name)
+
+    fun isPackerIndicatorName(name: String): Boolean {
+        val ruleName = name.trim().substringAfterLast(':').trim()
+        return packerPrefixes.any { prefix -> ruleName.startsWith(prefix, ignoreCase = true) }
+    }
+
+    fun actionableThreats(threats: List<ThreatMatch>): List<ThreatMatch> =
+        threats.filterNot { isPackerIndicator(it) }
+
+    fun hasActionableThreats(threats: List<ThreatMatch>): Boolean =
+        threats.any { !isPackerIndicator(it) }
+
+    fun hasPackerOnlyIndicators(threats: List<ThreatMatch>): Boolean =
+        threats.isNotEmpty() && threats.all { isPackerIndicator(it) }
+}
+
 enum class ScanStatus {
     /** Tarama tamamlandi, hicbir imza eslesmedi. */
     CLEAN,
@@ -24,9 +50,10 @@ enum class ScanStatus {
 /**
  * Tarama sonucu.
  *
- * Onceki surumde `isInfected` tek basina her seyi ifade ediyordu ve motor hic kural
- * yukleyememisken `false` donuyordu ("temiz"). Artik sonuc `status` ve motor uyarilari
- * (engineWarnings) ile birlikte tasinir; arayüz yalnizca `isComplete` ise "temiz" der.
+ * A signature match is a finding, not automatically a confirmed malware verdict.
+ * Packer-only matches remain visible in [threats] and [hasFindings], but are
+ * excluded from [isInfected]/[hasActionableThreats] so they cannot be treated as
+ * known-bad by AutoPilot.
  */
 data class ScanResult(
     val status: ScanStatus,
@@ -46,7 +73,12 @@ data class ScanResult(
      */
     val partialScan: Boolean = false
 ) {
-    val isInfected: Boolean get() = threats.isNotEmpty()
+    val hasFindings: Boolean get() = threats.isNotEmpty()
+    val actionableThreats: List<ThreatMatch> get() = ThreatClassification.actionableThreats(threats)
+    val indicatorThreats: List<ThreatMatch> get() = threats.filter { ThreatClassification.isPackerIndicator(it) }
+    val hasActionableThreats: Boolean get() = actionableThreats.isNotEmpty()
+    val hasPackerOnlyIndicators: Boolean get() = ThreatClassification.hasPackerOnlyIndicators(threats)
+    val isInfected: Boolean get() = hasActionableThreats
     val isComplete: Boolean get() = status.isComplete && errorMessage == null
     val yaraThreats: List<ThreatMatch> get() = threats.filter { it.engine == ENGINE_YARA }
     val clamAvThreats: List<ThreatMatch> get() = threats.filter { it.engine == ENGINE_CLAMAV }

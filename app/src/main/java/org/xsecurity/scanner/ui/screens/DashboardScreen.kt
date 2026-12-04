@@ -45,18 +45,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.xsecurity.scanner.R
 import org.xsecurity.scanner.engine.ScanResult
+import org.xsecurity.scanner.engine.ThreatClassification
 import org.xsecurity.scanner.engine.ThreatMatch
 import org.xsecurity.scanner.data.EngineInfo
 import org.xsecurity.scanner.data.ScanHistoryEntry
 import org.xsecurity.scanner.data.ScanPhase
 import org.xsecurity.scanner.data.ScanUiState
-import org.xsecurity.scanner.definitions.DefinitionsState
 import org.xsecurity.scanner.device.DeviceScanState
+import org.xsecurity.scanner.device.DeviceScanSummary
 import org.xsecurity.scanner.device.ProtectionMode
 import org.xsecurity.scanner.device.ProtectionState
 import org.xsecurity.scanner.edr.EdrStatusSnapshot
 import org.xsecurity.scanner.health.DeviceHealth
-import org.xsecurity.scanner.ota.OtaState
 import org.xsecurity.scanner.privacy.PrivacyState
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -73,11 +73,8 @@ import java.util.Locale
 @Composable
 fun DashboardScreen(
     state: ScanUiState,
-    otaState: OtaState,
-    defState: DefinitionsState,
     deviceState: DeviceScanState,
     protectionState: ProtectionState,
-    installedVersionCode: Long,
     historyEntries: List<ScanHistoryEntry>,
     onScanApk: () -> Unit,
     onScanDevice: (includeSystemApps: Boolean) -> Unit,
@@ -93,10 +90,6 @@ fun DashboardScreen(
     onReloadEngine: () -> Unit,
     onCancelScan: () -> Unit,
     onOpenQuarantine: () -> Unit,
-    onCheckUpdate: () -> Unit,
-    onDownloadUpdate: () -> Unit,
-    onInstallUpdate: () -> Unit,
-    onCheckDefinitions: () -> Unit,
     edrSnapshot: EdrStatusSnapshot,
     onOpenAccessibilitySettings: () -> Unit,
     privacyState: PrivacyState,
@@ -105,6 +98,12 @@ fun DashboardScreen(
     healthSnapshot: DeviceHealth.Snapshot,
     onOpenSettings: () -> Unit
 ) {
+    // Repair v24's zero-byte aggregate from the persisted per-app byte totals.
+    val displayState = remember(state, deviceState) {
+        val restored = DeviceScanSummary.restoreLegacyByteCount(state.lastResult, deviceState.entries)
+        if (restored == state.lastResult) state else state.copy(lastResult = restored)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -115,10 +114,10 @@ fun DashboardScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Header(onOpenSettings = onOpenSettings)
-        StatusCard(state = state, onCancelScan = onCancelScan, onOpenQuarantine = onOpenQuarantine)
+        StatusCard(state = displayState, onCancelScan = onCancelScan, onOpenQuarantine = onOpenQuarantine)
         HealthCard(snapshot = healthSnapshot)
-        LastScanCard(state = state)
-        ThreatsCard(result = state.lastResult)
+        LastScanCard(state = displayState)
+        ThreatsCard(result = displayState.lastResult)
         DeviceScanCard(
             state = deviceState,
             scanBusy = state.isBusy || deviceState.isRunning,
@@ -141,18 +140,6 @@ fun DashboardScreen(
         PrivacyCard(state = privacyState, onOpen = onOpenPrivacy)
         PhishingCard(onOpen = onOpenPhishing)
         EngineCard(engine = state.engine, onPickYara = onPickYaraRules, onPickClam = onPickClamDatabase, onReload = onReloadEngine)
-        OtaUpdateCard(
-            state = otaState,
-            installedVersionCode = installedVersionCode,
-            onCheck = onCheckUpdate,
-            onDownload = onDownloadUpdate,
-            onInstall = onInstallUpdate
-        )
-        DefinitionsCard(
-            state = defState,
-            engine = state.engine,
-            onCheck = onCheckDefinitions
-        )
         ScanActionButton(enabled = !state.isBusy, onScanApk = onScanApk)
         Footnote()
     }
@@ -199,6 +186,18 @@ private fun StatusCard(state: ScanUiState, onCancelScan: () -> Unit, onOpenQuara
             container = MaterialTheme.colorScheme.secondaryContainer,
             onContainer = MaterialTheme.colorScheme.onSecondaryContainer
         )
+        result0?.hasActionableThreats == true -> StatusPalette(
+            icon = Icons.Filled.Warning,
+            title = stringResource(R.string.status_threats, result0?.actionableThreats?.size ?: 0),
+            container = MaterialTheme.colorScheme.errorContainer,
+            onContainer = MaterialTheme.colorScheme.onErrorContainer
+        )
+        result0?.hasFindings == true -> StatusPalette(
+            icon = Icons.Filled.Info,
+            title = stringResource(R.string.status_indicators, result0?.threats?.size ?: 0),
+            container = MaterialTheme.colorScheme.tertiaryContainer,
+            onContainer = MaterialTheme.colorScheme.onTertiaryContainer
+        )
         state.phase == ScanPhase.FAILED -> StatusPalette(
             icon = Icons.Filled.Warning,
             title = stringResource(R.string.status_failed),
@@ -211,11 +210,11 @@ private fun StatusCard(state: ScanUiState, onCancelScan: () -> Unit, onOpenQuara
             container = MaterialTheme.colorScheme.surfaceVariant,
             onContainer = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        result0.isInfected -> StatusPalette(
-            icon = Icons.Filled.Warning,
-            title = stringResource(R.string.status_threats, result0.threats.size),
-            container = MaterialTheme.colorScheme.errorContainer,
-            onContainer = MaterialTheme.colorScheme.onErrorContainer
+        result0.partialScan -> StatusPalette(
+            icon = Icons.Filled.Info,
+            title = stringResource(R.string.status_partial),
+            container = MaterialTheme.colorScheme.tertiaryContainer,
+            onContainer = MaterialTheme.colorScheme.onTertiaryContainer
         )
         else -> StatusPalette(
             icon = Icons.Filled.Check,
@@ -258,8 +257,14 @@ private fun StatusCard(state: ScanUiState, onCancelScan: () -> Unit, onOpenQuara
                     (state.progress * 100f).toInt().coerceIn(0, 100)
                 )
                 state.phase == ScanPhase.QUEUED -> stringResource(R.string.status_queued)
+                result != null && (result.partialScan || !result.isComplete) ->
+                    result.errorMessage ?: stringResource(R.string.status_coverage_incomplete)
                 result != null && result.isComplete -> stringResource(
-                    R.string.status_result_summary,
+                    if (result.filePath == DeviceScanSummary.DEVICE_SCAN_RESULT_PATH) {
+                        R.string.status_device_result_summary
+                    } else {
+                        R.string.status_result_summary
+                    },
                     formatBytes(result.bytesScanned),
                     result.durationMillis
                 )
@@ -273,7 +278,7 @@ private fun StatusCard(state: ScanUiState, onCancelScan: () -> Unit, onOpenQuara
             )
             state.autopilotDecision?.let { decision ->
                 Text(decision, style = MaterialTheme.typography.bodyMedium, color = palette.onContainer, textAlign = TextAlign.Center)
-                if (result?.isInfected == true) {
+                if (result?.hasActionableThreats == true) {
                     Text(
                         text = stringResource(R.string.autopilot_open_quarantine),
                         modifier = Modifier.clickable(onClick = onOpenQuarantine),
@@ -316,12 +321,25 @@ private fun LastScanCard(state: ScanUiState) {
         )
         InfoRow(
             label = stringResource(R.string.lastscan_count),
-            value = state.scannedFiles.toString()
+            value = state.publishedResultCount.toString()
         )
         val result = state.lastResult
         if (result != null) {
             InfoRow(label = stringResource(R.string.lastscan_file), value = result.fileName)
-            InfoRow(label = stringResource(R.string.lastscan_size), value = formatBytes(result.fileSize))
+            val targetSize = if (
+                result.filePath == DeviceScanSummary.DEVICE_SCAN_RESULT_PATH && result.fileSize == 0L
+            ) stringResource(R.string.value_none) else formatBytes(result.fileSize)
+            InfoRow(label = stringResource(R.string.lastscan_size), value = targetSize)
+            InfoRow(
+                label = stringResource(
+                    if (result.filePath == DeviceScanSummary.DEVICE_SCAN_RESULT_PATH) {
+                        R.string.lastscan_bytes_device
+                    } else {
+                        R.string.lastscan_bytes
+                    }
+                ),
+                value = formatBytes(result.bytesScanned)
+            )
             InfoRow(
                 label = stringResource(R.string.lastscan_hash),
                 value = result.sha256?.take(16) ?: stringResource(R.string.value_none)
@@ -337,14 +355,23 @@ private fun LastScanCard(state: ScanUiState) {
 @Composable
 private fun ThreatsCard(result: ScanResult?) {
     val threats = result?.threats.orEmpty()
-    if (threats.isEmpty() && (result == null || !result.isComplete)) {
-        // Tarama hata ile bittiyse "tehdit yok" izlenimi verme.
+    if (threats.isEmpty() && (result == null || !result.isComplete || result.partialScan)) {
+        // Incomplete or partial evidence must not be described as a clean result.
         SectionCard(title = stringResource(R.string.threats_title)) {
             Text(
-                text = stringResource(R.string.threats_unknown),
+                text = stringResource(
+                    if (result?.partialScan == true) R.string.threats_partial else R.string.threats_unknown
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            result?.errorMessage?.takeIf { it.isNotBlank() }?.let { error ->
+                Text(
+                    text = error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         return
     }
@@ -362,6 +389,25 @@ private fun ThreatsCard(result: ScanResult?) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         } else {
+            Text(
+                text = stringResource(R.string.threats_disclaimer),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (result != null && (!result.isComplete || result.partialScan)) {
+                Text(
+                    text = stringResource(R.string.threats_coverage_incomplete),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+                result.errorMessage?.takeIf { it.isNotBlank() }?.let { error ->
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
             threats.take(MAX_VISIBLE_THREATS).forEach { threat ->
                 ThreatRow(threat)
             }
@@ -378,21 +424,24 @@ private fun ThreatsCard(result: ScanResult?) {
 
 @Composable
 private fun ThreatRow(threat: ThreatMatch) {
+    val packerIndicator = ThreatClassification.isPackerIndicator(threat)
+    val tint = if (packerIndicator) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(
-                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
+                (if (packerIndicator) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.errorContainer)
+                    .copy(alpha = 0.35f),
                 RoundedCornerShape(12.dp)
             )
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Top
     ) {
         Icon(
-            imageVector = Icons.Filled.Warning,
+            imageVector = if (packerIndicator) Icons.Filled.Info else Icons.Filled.Warning,
             contentDescription = null,
             modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.error
+            tint = tint
         )
         Spacer(modifier = Modifier.width(10.dp))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -402,6 +451,13 @@ private fun ThreatRow(threat: ThreatMatch) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (packerIndicator) {
+                Text(
+                    text = stringResource(R.string.threat_packer_indicator_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tint
+                )
+            }
         }
     }
 }
@@ -480,7 +536,8 @@ private fun HistoryCard(entries: List<ScanHistoryEntry>, onOpenHistory: () -> Un
 private fun HistoryStatusChip(entry: ScanHistoryEntry) {
     val (label, color) = when {
         entry.isThreats ->
-            stringResource(R.string.history_threats_count, entry.threatCount) to MaterialTheme.colorScheme.error
+            stringResource(R.string.history_threats_count, entry.threatCount) to
+                if (entry.hasPackerOnlyIndicators) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
         entry.isFailed ->
             stringResource(R.string.history_failed) to MaterialTheme.colorScheme.onSurfaceVariant
         else ->

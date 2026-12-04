@@ -11,7 +11,7 @@ import org.xsecurity.scanner.device.ProtectionSettings
  *
  *  - [behaviorExpected]: koruma modu ALWAYS mu (izleyici bu modda calisir)?
  *  - [behaviorRunning]: [BehavioralEdrService] su an ayakta mi?
- *  - [detailedWatching]: AppOps aktif-izleme bu cihazda calisiyor mu (API 30+)?
+ *  - [detailedWatching]: AppOps active listener was successfully started in the service.
  *  - [accessibilityEnabled]: overlay izleyici sistem ayarlarindan acilmis mi?
  *  - [alertsLast24h]: son 24 saatteki EDR uyarilari ([EdrAlertStore]).
  */
@@ -33,7 +33,7 @@ object EdrStatus {
         return EdrStatusSnapshot(
             behaviorExpected = ProtectionSettings.mode(appContext) == ProtectionMode.ALWAYS,
             behaviorRunning = BehavioralEdrService.running,
-            detailedWatching = detailedWatchingSupported(),
+            detailedWatching = BehavioralEdrService.detailedWatching,
             accessibilityEnabled = isAccessibilityMonitorEnabled(appContext),
             alertsLast24h = EdrAlertStore.count24h.value
         )

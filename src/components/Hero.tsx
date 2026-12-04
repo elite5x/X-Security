@@ -51,7 +51,7 @@ export const Hero: React.FC = () => {
             {/* Dual CTAs */}
             <div className="flex flex-wrap items-center justify-center lg:justify-start gap-4 pt-2">
               <a
-                href="https://github.com/a23521745-hub/X-Security/releases/latest"
+                href="https://github.com/elite5x/X-Security/releases/latest"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-2.5 px-6 py-3.5 rounded-xl font-display font-bold text-sm uppercase tracking-wider text-background bg-gradient-to-r from-cyan via-teal-400 to-emerald hover:shadow-cyber-cyan hover:scale-[1.02] active:scale-[0.98] transition-all duration-300"
@@ -61,7 +61,7 @@ export const Hero: React.FC = () => {
               </a>
 
               <a
-                href="https://github.com/a23521745-hub/X-Security"
+                href="https://github.com/elite5x/X-Security"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-2.5 px-6 py-3.5 rounded-xl font-display font-semibold text-sm tracking-wider text-white border border-white/10 bg-white/5 hover:border-cyan/40 hover:bg-cyan/5 transition-all duration-300"

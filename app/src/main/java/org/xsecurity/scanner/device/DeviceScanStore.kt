@@ -27,7 +27,8 @@ data class DeviceScanState(
 ) {
     val isRunning: Boolean get() = phase == DeviceScanPhase.RUNNING
     val progress: Float get() = if (total <= 0) 0f else (scanned.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-    val infected: List<AppScanEntry> get() = entries.filter { it.isInfected }
+    val findings: List<AppScanEntry> get() = entries.filter { it.hasFindings }
+    val infected: List<AppScanEntry> get() = entries.filter { it.hasActionableThreats }
     val failed: List<AppScanEntry> get() = entries.filter { it.isFailed }
 }
 
@@ -174,6 +175,7 @@ object DeviceScanStore {
             threats.put(t)
         }
         item.put("threats", threats)
+        item.put("fileSize", entry.fileSizeBytes)
         item.put("bytes", entry.bytesScanned)
         item.put("duration", entry.durationMillis)
         item.put("systemPackage", entry.isSystemPackage)
@@ -207,6 +209,7 @@ object DeviceScanStore {
             sha256 = item.optString("sha256").ifEmpty { null },
             errorMessage = item.optString("error").ifEmpty { null },
             versionName = item.optString("version").ifEmpty { null },
+            fileSizeBytes = item.optLong("fileSize"),
             bytesScanned = item.optLong("bytes"),
             durationMillis = item.optLong("duration"),
             // Older caches have no flag; false keeps the previous (actionable) rendering for

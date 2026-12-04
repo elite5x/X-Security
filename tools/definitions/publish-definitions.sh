@@ -17,7 +17,7 @@ set -euo pipefail
 
 KEY="${1:?Kullanim: publish-definitions.sh <ota-private.pem> <tag> [repo]}"
 TAG="${2:?Kullanim: publish-definitions.sh <ota-private.pem> <tag> [repo]}"
-REPO="${3:-a23521745-hub/X-Security}"
+REPO="${3:-elite5x/X-Security}"
 
 [[ -f "$KEY" ]] || { echo "Private anahtar bulunamadi: $KEY" >&2; exit 1; }
 [[ -f definitions/rules.yar ]] || { echo "definitions/rules.yar yok (repo kokunde calisin)" >&2; exit 1; }

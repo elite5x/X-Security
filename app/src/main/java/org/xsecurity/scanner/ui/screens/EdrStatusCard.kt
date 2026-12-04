@@ -57,6 +57,11 @@ fun EdrStatusCard(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
+            Text(
+                text = stringResource(R.string.edr_card_scope_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             BehaviorRow(snapshot)
             AccessibilityRow(
                 enabled = snapshot.accessibilityEnabled,

@@ -10,10 +10,14 @@
     <string name="status_queued">Tarama kuyruğa alındı…</string>
     <string name="status_scanning">Taranıyor</string>
     <string name="status_scanning_percent">Dosyanın %1$d%% tarandı</string>
-    <string name="status_clean">Tehdit bulunmadı</string>
-    <string name="status_threats">%1$d tehdit bulundu</string>
+    <string name="status_clean">Taranan içerikte imza eşleşmesi yok</string>
+    <string name="status_threats">%1$d olası tehdit imza eşleşmesi</string>
+    <string name="status_indicators">%1$d risk göstergesi bulundu</string>
+    <string name="status_partial">Kısmi tarama — sonuç kesin değil</string>
+    <string name="status_coverage_incomplete">İstenen içeriğin bir bölümü taranmadı; eşleşmeler yalnızca okunan içerik için geçerlidir.</string>
     <string name="status_failed">Tarama tamamlanamadı</string>
     <string name="status_result_summary">%1$s tarandı · %2$d ms</string>
+    <string name="status_device_result_summary">Kaydedilen APK baytları: %1$s · %2$d ms · önbellek sonuçları dahil</string>
 
     <string name="action_scan">APK seç ve tara</string>
     <string name="action_scan_busy">Tarama sürüyor…</string>
@@ -21,19 +25,25 @@
 
     <string name="lastscan_title">Son tarama</string>
     <string name="lastscan_finished">Bitiş zamanı</string>
-    <string name="lastscan_count">Taranan dosya sayısı</string>
-    <string name="lastscan_file">Dosya</string>
-    <string name="lastscan_size">Boyut</string>
+    <string name="lastscan_count">Yayınlanan sonuç kaydı (toplam; APK sayısı değildir)</string>
+    <string name="lastscan_file">Hedef</string>
+    <string name="lastscan_size">Hedef boyutu (bilinen APK baytları)</string>
+    <string name="lastscan_bytes">Tarayıcının okuduğu bayt</string>
+    <string name="lastscan_bytes_device">Uygulama başına kaydedilen bayt (önbellek dahil)</string>
     <string name="lastscan_hash">SHA-256 (ilk 16)</string>
     <string name="lastscan_duration">Süre</string>
     <string name="duration_ms">%1$d ms</string>
     <string name="value_none">—</string>
 
-    <string name="threats_title">Bulgular</string>
+    <string name="threats_title">İmza eşleşmeleri</string>
     <string name="threats_none">Eşleşen imza yok</string>
     <string name="threats_none_hint">Yüklenen kurallar ve imzalar bu dosyada eşleşme bulmadı.</string>
-    <string name="threats_found">%1$d bulgu</string>
+    <string name="threats_found">%1$d imza eşleşmesi</string>
     <string name="threats_unknown">Tarama tamamlanmadığı için sonuç bilinmiyor.</string>
+    <string name="threats_partial">Hedefin yalnızca bir bölümü tarandı. Taranan bölümde imza eşleşmesi bulunmadı; bu, içeriğin temiz olduğunun kanıtı değildir.</string>
+    <string name="threats_coverage_incomplete">Kapsama eksik. Listelenen eşleşmeler yalnızca taranan içerik için geçerlidir.</string>
+    <string name="threats_disclaimer">İmza eşleşmesi bir bulgudur, kötü amaçlı yazılım kanıtı değildir. Paketleyici/koruyucu işaretleri meşru uygulamalarda da bulunabilir; işlem yapmadan önce paketi ve kaynağını kontrol edin.</string>
+    <string name="threat_packer_indicator_hint">Paketleyici/koruyucu işareti — uygulamanın kötü amaçlı olduğunu kanıtlamaz.</string>
     <string name="threats_more">ve %1$d bulgu daha…</string>
 
     <string name="engine_title">Motor ve imzalar</string>
@@ -58,35 +68,49 @@
     <string name="notif_channel_name">Tarama durumu</string>
     <string name="notif_channel_description">APK taramasının ilerlemesi ve sonucu</string>
     <string name="notif_scanning_title">Tarama sürüyor</string>
-    <string name="notif_clean_title">Tehdit bulunmadı</string>
+    <string name="notif_clean_title">Taranan içerikte imza eşleşmesi yok</string>
     <string name="notif_clean_body">%1$s tarandı, eşleşen imza yok.</string>
-    <string name="notif_threats_title">%1$d tehdit bulundu</string>
+    <string name="notif_threats_title">%1$d olası tehdit imza eşleşmesi</string>
+    <string name="notif_indicator_title">%1$d paketleyici/koruyucu işareti bulundu</string>
+    <string name="notif_indicator_body">%1$s için eşleşmeler: %2$s. Paketleyici/koruyucu işareti kötü amaçlı yazılım kanıtı değildir.</string>
+    <string name="notif_packer_indicator_notice">Paketleyici/koruyucu işaretleri göstergedir; kötü amaçlı yazılım kanıtı değildir.</string>
     <string name="notif_failed_title">Tarama tamamlanamadı</string>
     <string name="notif_failed_body">Motor veya dosya hatası; ayrıntılar için uygulamayı açın.</string>
-    <string name="notif_device_clean_title">Kurulu uygulamalar: tehdit bulunmadı</string>
-    <string name="notif_device_clean_body">%1$d uygulama tarandı; %2$d tanesi okunamadı. Eşleşen imza yok.</string>
-    <string name="notif_device_threats_title">%1$d kurulu uygulama işaretlendi</string>
+    <string name="notif_partial_title">Tarama kapsamı eksik</string>
+    <string name="notif_partial_body">İstenen içeriğin bir bölümü taranamadı. Okunabilen içerikte eşleşme olmaması, temiz olduğu anlamına gelmez.</string>
+    <string name="notif_result_coverage_note">Kapsama eksik; listelenen eşleşmeler yalnızca okunabilen içerik için geçerlidir.</string>
+    <string name="notif_device_clean_title">Kurulu uygulama taraması: imza eşleşmesi yok</string>
+    <string name="notif_device_partial_title">Kurulu uygulama taraması tamamlanamadı</string>
+    <string name="notif_device_clean_body">%1$d uygun uygulama işlendi; %2$d tanesinde kapsam eksikti. Okunabilen içerikte imza eşleşmesi yok.</string>
+    <string name="notif_device_incomplete_notice">Kapsama eksik: %1$d uygun uygulama tam taranamadı. Listelenen eşleşmeler yalnızca taranan içerik için geçerlidir.</string>
+    <string name="notif_device_threats_title">%1$d kurulu uygulamada olası tehdit imza eşleşmesi</string>
+    <string name="notif_device_indicators_title">%1$d kurulu uygulamada paketleyici/koruyucu göstergesi</string>
+    <string name="notif_install_indicator_title">%1$s uygulamasında paketleyici/koruyucu işareti</string>
+    <string name="notif_install_indicator_body">%1$s (%2$s) bilgilendirici bir paketleyici/koruyucu işaretiyle eşleşti: %3$s. Bu, kötü amaçlı yazılım kanıtı değildir.</string>
     <string name="action_uninstall">Kaldır</string>
 
     <!-- Kurulu uygulama ("tümünü tara") taraması -->
     <string name="device_scan_title">Kurulu uygulamalar</string>
-    <string name="device_scan_hint">Kurulu her uygulamanın APK’sı aynı YARA, ClamAV ve hash katmanlarıyla cihazda taranır. Bilinen stalkerware topluluk hash’leriyle doğrudan yakalanır.</string>
+    <string name="device_scan_hint">Uygun kurulu APK’lar, şu anda yüklenmiş kurallarla cihazda taranır. X-Security ve okunamayan paketler dışarıda kalır; sistem uygulamaları seçilmedikçe taranmaz. Değişmeyen paketlerde yerel önbellek kullanılabilir.</string>
     <string name="device_scan_idle">Henüz taranmadı.</string>
-    <string name="device_scan_action">Tüm kurulu uygulamaları tara</string>
+    <string name="device_scan_action">Uygun kurulu uygulamaları tara</string>
     <string name="device_scan_queued">Kurulu uygulama taraması hazırlanıyor…</string>
-    <string name="device_scan_progress">%1$d / %2$d · %3$s</string>
-    <string name="device_scan_summary">%1$d uygulama tarandı · %2$d işaretli · %3$d okunamadı · %4$d önbellekten · %5$s</string>
-    <string name="device_scan_result_name">Kurulu uygulamalar (%1$d)</string>
+    <string name="device_scan_progress">%1$d / %2$d uygun uygulama işlendi · %3$s</string>
+    <string name="device_scan_summary">%1$d uygun uygulama işlendi · %2$d bulgulu · %3$d eksik tarandı · %4$d önbellekten kullanıldı · %5$s</string>
+    <string name="device_scan_result_name">Taranabilir kurulu uygulamalar (%1$d)</string>
     <string name="device_scan_include_system">Sistem uygulamalarını da tara (daha yavaş)</string>
-    <string name="device_scan_show_all">Tüm %1$d uygulamayı göster</string>
-    <string name="device_scan_hide_all">Listeyi gizle (%1$d uygulama)</string>
+    <string name="device_scan_show_all">%1$d uygun uygulamanın tümünü göster</string>
+    <string name="device_scan_hide_all">Listeyi gizle (%1$d uygun uygulama)</string>
     <string name="device_scan_entry_clean">temiz</string>
     <string name="device_scan_entry_failed">taranamadı</string>
-    <string name="device_scan_advice">Kaldır düğmesi sistemin onay ekranını açar; uygulama asla sessizce silinmez. Stalkerware’den şüpheleniyorsanız parolalarınızı başka bir cihazdan değiştirin.</string>
+    <string name="device_scan_entry_partial">kısmi sonuç</string>
+    <string name="device_scan_advice">İmza eşleşmesi tek başına kanıt değildir. Kaldır düğmesi Android onay ekranını açar; hiçbir şey sessizce silinmez. Stalkerware’den şüpheleniyorsanız parolalarınızı başka bir cihazdan değiştirin.</string>
+    <string name="device_scan_indicator_advice">Paketleyici/koruyucu işareti yalnızca paketleme teknolojisini gösterir, kötü amaçlı yazılım kanıtı değildir. Yalnızca bu işaret için kaldırma eylemi sunulmaz.</string>
+    <string name="device_scan_entry_incomplete">Tam taranamadı: %1$s</string>
     <string name="device_scan_rationale_title">X-Security uygulama listenizi neden okur?</string>
     <string name="device_scan_rationale_body">Kurulu uygulamaları taramak için X-Security bu cihazdaki tüm paketleri listeler (QUERY_ALL_PACKAGES) ve APK dosyalarını okur. Liste ve sonuçlar cihazda kalır; hiçbir şey yüklenmez. Stalkerware masum adların arkasına saklandığı için tarama sabit bir paket listesine güvenemez.</string>
-    <string name="notif_shield_threat_title">Yeni kurulan uygulamada tehdit: %1$s</string>
-    <string name="notif_shield_threat_body">%1$s (%2$s) şu imzalarla eşleşti: %3$s. Hemen kaldırın.</string>
+    <string name="notif_shield_threat_title">Yeni uygulamada olası tehdit imzası: %1$s</string>
+    <string name="notif_shield_threat_body">%1$s (%2$s) imza eşleşmesi: %3$s. Kaldırmaya karar vermeden önce uygulamayı ve kaynağını inceleyin.</string>
     <string name="notif_shield_password_advice">Bu uygulamayı siz kurmadıysanız veya stalkerware’den şüpheleniyorsanız önemli parolalarınızı başka bir cihazdan değiştirin ve hesap oturumlarınızı gözden geçirin.</string>
     <string name="notif_shield_clean_title">Yeni uygulama tarandı</string>
     <string name="notif_shield_clean_body">%1$s (%2$s) kurulumdan hemen sonra tarandı; eşleşen imza yok.</string>
@@ -124,15 +148,17 @@
     <string name="history_minutes_ago">%1$d dk önce</string>
     <string name="history_hours_ago">%1$d sa önce</string>
     <string name="history_days_ago">%1$d gün önce</string>
-    <string name="history_threats_count">%1$d tehdit</string>
+    <string name="history_threats_count">%1$d olası imza eşleşmesi</string>
+    <string name="history_indicators_count">%1$d paketleyici/koruyucu işareti</string>
     <string name="history_clean">temiz</string>
     <string name="history_failed">hata</string>
     <string name="history_partial">kısmi tarama</string>
     <string name="history_detail_time">Zaman</string>
     <string name="history_detail_type">Tür</string>
-    <string name="history_detail_apps">%1$d tarandı · %2$d işaretli · %3$d önbellekten</string>
-    <string name="history_detail_bytes">Taranan veri</string>
-    <string name="history_threats_title">Tehditler</string>
+    <string name="history_detail_apps">%1$d uygulama kaydı dahil · %2$d bulgulu · %3$d önbellekten</string>
+    <string name="history_detail_bytes">Taranan bayt</string>
+    <string name="history_detail_bytes_device">Uygulama başına kaydedilen bayt (önbellek dahil)</string>
+    <string name="history_threats_title">İmza eşleşmeleri</string>
     <string name="history_flagged_apps">İşaretli uygulamalar</string>
     <string name="history_engine_counters">Tarama anındaki motor</string>
     <string name="history_counters_line">YARA %1$d kural · %2$d kalıp · ClamAV %3$d · hash %4$d</string>
@@ -165,6 +191,14 @@
     <string name="device_scan_rationale_ok">Anladım, tara</string>
 
     <!-- OTA (internet üzerinden) güncelleyici. ağ YALNIZCA imzalı güncellemeler için kullanılır. -->
+    <string name="main_nav_home">Ana sayfa</string>
+    <string name="main_nav_updates">Güncelleme</string>
+    <string name="main_nav_history">Geçmiş</string>
+    <string name="updates_title">Güncellemeler</string>
+    <string name="updates_intro">İmzalı uygulama güncellemelerini burada inceleyin; APK indirmesi bu sayfadan başlatılır ve kurulum için Android onayı gerekir. İsteğe bağlı günlük kontroller arka planda çalışır. İmzalı tanımlar ayrı bir kanaldan güncellenir ve otomatik kurulabilir.</string>
+    <string name="updates_installed_version">Yüklü uygulama sürümü: %1$s (%2$d)</string>
+    <string name="updates_safety_note">Uygulama güncellemesi Android kurulum ekranı açılmadan önce imzalı bildirim ve SHA-256 ile doğrulanır. X-Security APK’yı sessizce yükleyemez.</string>
+
     <string name="ota_card_title">Güncellemeler</string>
     <string name="ota_idle_hint">Uygulama içi güncellemeler kuruludan önce RSA ile imzalanır ve doğrulanır; onayınız olmadan hiçbir şey kurulmaz.</string>
     <string name="ota_check">Güncellemeleri kontrol et</string>
@@ -217,9 +251,10 @@
 
     <!-- Geçmiş sekmeleri: özet + gelişmiş canlı LogCat -->
     <string name="history_tab_summary">Özet (Basit Loglar)</string>
-    <string name="history_tab_advanced">Gelişmiş (Canlı LogCat)</string>
+    <string name="history_tab_advanced">Gelişmiş (X-Security günlükleri)</string>
 
     <!-- Gelişmiş LogCat görünümü -->
+    <string name="logcat_scope_note">Android, ayrıcalıklı READ_LOGS erişimi olmayan sıradan uygulamaların yalnızca kendi loglarını okumasına izin verir. Bu görünüm cihaz genelindeki logları değil, X-Security’nin erişebildiği logları gösterir.</string>
     <string name="logcat_filter_hint">Etiket veya metne göre filtrele…</string>
     <string name="logcat_pause">Duraklat</string>
     <string name="logcat_resume">Sürdür</string>
@@ -236,8 +271,8 @@
     <string name="edr_service_channel_description">Cihaz içi davranış izleyicinin kalıcı durumu</string>
     <string name="edr_alert_channel_name">Şüpheli arka plan erişimi</string>
     <string name="edr_alert_channel_description">Bir uygulama arka planda kamera veya mikrofon kullandığında yüksek öncelikli uyarılar</string>
-    <string name="edr_service_title">Davranış izleyici aktif</string>
-    <string name="edr_service_body">Arka planda kamera ve mikrofon kullanımı cihazda izleniyor.</string>
+    <string name="edr_service_title">X-Security izleme servisi çalışıyor</string>
+    <string name="edr_service_body">Platformla sınırlı AppOps dinleyicisi. Normal kurulumlarda Android yalnızca X-Security’ye açtığı olayları gösterebilir; bu, cihaz genelinde süreç telemetrisi değildir.</string>
     <string name="edr_alert_title">🚨 Şüpheli Arka Plan Erişimi Tespit Edildi</string>
     <string name="edr_alert_body">%1$s uygulaması %2$s %3$s erişimi sağladı!</string>
     <string name="edr_context_screen_off">ekran kapalıyken</string>
@@ -276,17 +311,18 @@
     <string name="settings_version">Sürüm %1$s (%2$d)</string>
 
     <!-- Davranışsal EDR durum kartı -->
-    <string name="edr_card_title">Davranış izleyici</string>
-    <string name="edr_card_behavior_running">Davranış izleyici çalışıyor</string>
-    <string name="edr_card_behavior_stopped">Davranış izleyici durdu — yeniden başlatmak için uygulamayı yeniden açın</string>
-    <string name="edr_card_behavior_off">Davranış izleyici “Her zaman açık” koruma modunda çalışır</string>
-    <string name="edr_card_behavior_passive">Ayrıntılı izleme Android 10+ gerektirir; servis bu cihazda beklemede</string>
+    <string name="edr_card_title">Sınırlı cihaz içi sensör kullanım izleyicisi</string>
+    <string name="edr_card_scope_note">Android, normal uygulamaların yalnızca kendisine açılan AppOps olaylarını görmesine izin verir (genellikle kendi UID’si). Bu, cihaz genelinde telemetri veya yapay zekâ tehdit analizi değildir.</string>
+    <string name="edr_card_behavior_running">Cihaz içi izleme servisi çalışıyor</string>
+    <string name="edr_card_behavior_stopped">Dinleyici servisi durdu — yeniden denemek için uygulamayı yeniden açın</string>
+    <string name="edr_card_behavior_off">Dinleyici yalnızca “Her zaman açık” koruma modunda çalışır</string>
+    <string name="edr_card_behavior_passive">AppOps olay dinleyicisi etkin değil. Bu kart cihaz genelinde süreç telemetrisi sağlamaz.</string>
     <string name="edr_card_accessibility_on">Overlay izleyici açık</string>
     <string name="edr_card_accessibility_off">Overlay izleyici kapalı</string>
-    <string name="edr_card_accessibility_hint">Kurulum ve izin ekranları üzerindeki overlay pencerelerini algılar. Sistem Erişilebilirlik ayarlarından açın.</string>
+    <string name="edr_card_accessibility_hint">Yalnızca kurulum ve izin ekranlarının üzerindeki overlay pencerelerini denetler. Android Erişilebilirlik ayarlarından açın.</string>
     <string name="edr_card_open_accessibility">Erişilebilirlik ayarlarını aç</string>
-    <string name="edr_card_alerts">Son 24 saatte %1$d uyarı</string>
-    <string name="edr_card_no_alerts">Son 24 saatte uyarı yok</string>
+    <string name="edr_card_alerts">Son 24 saatte cihazda kaydedilen %1$d uyarı</string>
+    <string name="edr_card_no_alerts">Son 24 saatte cihazda kaydedilen uyarı yok; bu, şüpheli etkinlik olmadığı anlamına gelmez.</string>
 
     <!-- Gizlilik Danışmanı -->
     <string name="privacy_title">Gizlilik Danışmanı</string>

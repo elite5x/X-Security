@@ -14,6 +14,14 @@ import org.xsecurity.scanner.phishing.PhishingHeuristics.Verdict
 class PhishingTest {
 
     @Test
+    fun blocklistRefreshUsesCurrentRepositoryRawUrl() {
+        assertEquals(
+            "https://raw.githubusercontent.com/elite5x/X-Security/main/phishing-blocklist.txt",
+            PhishingStore.BLOCKLIST_URL
+        )
+    }
+
+    @Test
     fun extractsSchemeAndWwwLinks() {
         val text = "Merhaba https://ornek.com/kredi?x=1 bak, sonra www.test.org/yol ve bitis."
         assertEquals(

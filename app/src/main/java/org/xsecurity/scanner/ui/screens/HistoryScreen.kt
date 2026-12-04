@@ -321,6 +321,8 @@ private fun HistoryRow(
 @Composable
 private fun HistoryStatusBadge(entry: ScanHistoryEntry) {
     val (label, color) = when {
+        entry.isThreats && entry.hasPackerOnlyIndicators ->
+            stringResource(R.string.history_indicators_count, entry.threatCount) to MaterialTheme.colorScheme.tertiary
         entry.isThreats ->
             stringResource(R.string.history_threats_count, entry.threatCount) to MaterialTheme.colorScheme.error
         entry.isFailed ->
@@ -370,7 +372,13 @@ private fun HistoryDetail(entry: ScanHistoryEntry, formatter: SimpleDateFormat) 
         }
         if (entry.bytesScanned > 0L) {
             InfoRow(
-                label = stringResource(R.string.history_detail_bytes),
+                label = stringResource(
+                    if (entry.type == ScanHistoryType.DEVICE) {
+                        R.string.history_detail_bytes_device
+                    } else {
+                        R.string.history_detail_bytes
+                    }
+                ),
                 value = formatBytes(entry.bytesScanned)
             )
         }
@@ -378,16 +386,30 @@ private fun HistoryDetail(entry: ScanHistoryEntry, formatter: SimpleDateFormat) 
             Text(
                 text = stringResource(R.string.history_threats_title),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.error,
+                color = if (entry.hasPackerOnlyIndicators) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
                 fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = stringResource(R.string.threats_disclaimer),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             entry.threats.forEach { threat ->
                 val detail = threat.detail?.let { " · $it" } ?: ""
+                val packerIndicator = org.xsecurity.scanner.engine.ThreatClassification
+                    .isPackerIndicatorName(threat.name)
                 Text(
                     text = "• ${threat.engine} · ${threat.name}$detail",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
+                    color = if (packerIndicator) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
                 )
+                if (packerIndicator) {
+                    Text(
+                        text = stringResource(R.string.threat_packer_indicator_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
         if (entry.flaggedApps.isNotEmpty()) {
@@ -496,11 +518,14 @@ private fun buildReport(entries: List<ScanHistoryEntry>, formatter: SimpleDateFo
     val lines = entries.take(MAX_REPORT_LINES).map { entry ->
         val (_, typeLabel) = historyTypeBadge(entry.type)
         val statusLabel = when {
+            entry.isThreats && entry.hasPackerOnlyIndicators ->
+                stringResource(R.string.history_indicators_count, entry.threatCount)
             entry.isThreats -> stringResource(R.string.history_threats_count, entry.threatCount)
             entry.isFailed -> stringResource(R.string.history_failed)
             else -> stringResource(R.string.history_clean)
         }
-        "${formatter.format(Date(entry.timestamp))} · $typeLabel: ${entry.title} · $statusLabel · ${stringResource(R.string.duration_ms, entry.durationMillis)}"
+        val completeness = if (entry.isPartial) " · ${stringResource(R.string.history_partial)}" else ""
+        "${formatter.format(Date(entry.timestamp))} · $typeLabel: ${entry.title} · $statusLabel$completeness · ${stringResource(R.string.duration_ms, entry.durationMillis)}"
     }
     return buildString {
         appendLine(stringResource(R.string.history_share_subject))

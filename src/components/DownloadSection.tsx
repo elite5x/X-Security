@@ -6,7 +6,7 @@ import { useLanguage } from '../hooks/useLanguage';
 export const DownloadSection: React.FC = () => {
   const { t } = useLanguage();
   const [qrSvg, setQrSvg] = useState<string>('');
-  const releaseUrl = 'https://github.com/a23521745-hub/X-Security/releases/latest';
+  const releaseUrl = 'https://github.com/elite5x/X-Security/releases/latest';
 
   useEffect(() => {
     try {

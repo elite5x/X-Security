@@ -18,7 +18,9 @@ class DeviceScanStoreCodecTest {
                 status = ScanStatus.THREATS_FOUND,
                 threats = listOf(ThreatMatch("YARA", "Rule.X", "dex"), ThreatMatch("ClamAV-hash", "Hash.Y")),
                 sha256 = "ff00",
-                versionName = "2.0"
+                versionName = "2.0",
+                fileSizeBytes = 1234L,
+                bytesScanned = 900L
             ),
             AppScanEntry(packageName = "com.ok", label = "Ok", status = ScanStatus.CLEAN),
             AppScanEntry(packageName = "com.bad", label = "", status = ScanStatus.FAILED, errorMessage = "unreadable"),
@@ -44,5 +46,6 @@ class DeviceScanStoreCodecTest {
             """[{"package":"a","label":"b","status":"CLEAN","threats":[],"sha256":"","error":"","version":""}]"""
         )
         assertEquals(false, decoded.single().isSystemPackage)
+        assertEquals(0L, decoded.single().fileSizeBytes)
     }
 }

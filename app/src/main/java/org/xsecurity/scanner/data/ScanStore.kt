@@ -58,7 +58,7 @@ data class ScanUiState(
     val engine: EngineInfo? = null,
     val message: String? = null,
     val finishedAt: Long = 0L,
-    val scannedFiles: Int = 0,
+    val publishedResultCount: Int = 0,
     val autopilotDecision: String? = null
 )
 
@@ -76,6 +76,7 @@ object ScanStore {
     private const val PREFS = "xsec_results"
     private const val KEY_LAST_JSON = "last_result_json"
     private const val KEY_FINISHED_AT = "finished_at"
+    // Legacy preference key name; the value counts published result records, not files.
     private const val KEY_SCANNED_FILES = "scanned_files"
 
     private val _state = MutableStateFlow(ScanUiState())
@@ -133,7 +134,7 @@ object ScanStore {
 
     fun publishResult(context: Context, result: ScanResult) {
         val prefs = prefs(context)
-        val total = prefs.getInt(KEY_SCANNED_FILES, 0) + 1
+        val total = nextPublishedResultCount(prefs.getInt(KEY_SCANNED_FILES, 0))
         val finishedAt = System.currentTimeMillis()
         prefs.edit {
             putString(KEY_LAST_JSON, encode(result))
@@ -147,8 +148,15 @@ object ScanStore {
             engine = _state.value.engine,
             message = result.errorMessage,
             finishedAt = finishedAt,
-            scannedFiles = total
+            publishedResultCount = total
         )
+    }
+
+    /** Count one published summary/result record; this is not an APK or package count. */
+    fun nextPublishedResultCount(current: Int): Int = when {
+        current < 0 -> 1
+        current == Int.MAX_VALUE -> current
+        else -> current + 1
     }
 
     private var restored = false
@@ -166,7 +174,7 @@ object ScanStore {
         _state.value = _state.value.copy(
             lastResult = decoded ?: _state.value.lastResult,
             finishedAt = prefs.getLong(KEY_FINISHED_AT, 0L),
-            scannedFiles = prefs.getInt(KEY_SCANNED_FILES, 0)
+            publishedResultCount = prefs.getInt(KEY_SCANNED_FILES, 0)
         )
     }
 
@@ -180,6 +188,7 @@ object ScanStore {
         root.put("bytesScanned", result.bytesScanned)
         root.put("durationMillis", result.durationMillis)
         root.put("errorMessage", result.errorMessage ?: "")
+        root.put("partialScan", result.partialScan)
         val warnings = JSONArray()
         result.engineWarnings.forEach { warnings.put(it) }
         root.put("warnings", warnings)
@@ -224,7 +233,8 @@ object ScanStore {
             bytesScanned = root.optLong("bytesScanned"),
             durationMillis = root.optLong("durationMillis"),
             engineWarnings = warnings,
-            errorMessage = root.optString("errorMessage").ifEmpty { null }
+            errorMessage = root.optString("errorMessage").ifEmpty { null },
+            partialScan = root.optBoolean("partialScan", false)
         )
     }
 

@@ -52,6 +52,26 @@ class InstalledAppPolicyTest {
     }
 
     @Test
+    fun selectedTargetCountExcludesSelfPureSystemAndUnreadablePackages() {
+        val targets = InstalledAppPolicy.selectTargets(
+            listOf(
+                app("com.user.one"),
+                app("org.xsecurity.scanner"),
+                app("com.android.system", source = "/system/app/S/S.apk", flags = InstalledApp.FLAG_SYSTEM),
+                app("com.bad.path", source = ""),
+                app(
+                    "com.vendor.updated",
+                    flags = InstalledApp.FLAG_SYSTEM or InstalledApp.FLAG_UPDATED_SYSTEM_APP
+                )
+            ),
+            options
+        )
+
+        assertEquals(listOf("com.user.one", "com.vendor.updated"), targets.map { it.packageName })
+        assertEquals(2, targets.size)
+    }
+
+    @Test
     fun ordersUserAppsFirstThenMostRecentlyUpdated() {
         val list = listOf(
             app("com.old", updated = 10L),
