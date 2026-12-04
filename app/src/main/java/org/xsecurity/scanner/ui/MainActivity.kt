@@ -72,6 +72,10 @@ import org.xsecurity.scanner.ui.screens.HistoryScreen
 import org.xsecurity.scanner.ui.screens.PhishingScreen
 import org.xsecurity.scanner.ui.screens.PrivacyAdvisorScreen
 import org.xsecurity.scanner.ui.screens.SettingsScreen
+import org.xsecurity.scanner.ui.components.MainNavigationBar
+import org.xsecurity.scanner.ui.components.ChristmasSnowOverlay
+import org.xsecurity.scanner.ui.components.LLMStoreScreen
+import org.xsecurity.scanner.ui.components.AIChatScreen
 import org.xsecurity.scanner.ui.theme.XSecurityTheme
 import org.xsecurity.scanner.quarantine.QuarantineCutActivity
 import org.xsecurity.scanner.quarantine.QuarantineHonesty
@@ -129,6 +133,8 @@ class MainActivity : ComponentActivity() {
     private var showPrivacy by mutableStateOf(false)
     private var showPhishing by mutableStateOf(false)
     private var showQuarantine by mutableStateOf(false)
+    private var showLLMStore by mutableStateOf(false)
+    private var showAIChat by mutableStateOf(false)
     private var autopilotPermissionRationale by mutableStateOf<AutopilotPermission?>(null)
     private var capabilityStates by mutableStateOf<Map<AutopilotPermission, Boolean>>(emptyMap())
     private var autopilotHealthScore by mutableStateOf(
@@ -199,6 +205,8 @@ class MainActivity : ComponentActivity() {
                 BackHandler(enabled = showPrivacy) { showPrivacy = false }
                 BackHandler(enabled = showPhishing) { showPhishing = false }
                 BackHandler(enabled = showQuarantine) { showQuarantine = false }
+                BackHandler(enabled = showLLMStore) { showLLMStore = false }
+                BackHandler(enabled = showAIChat) { showAIChat = false }
                 BackHandler(enabled = autopilotPermissionRationale != null) { autopilotPermissionRationale = null }
                 if (showStorageRationale) {
                     AlertDialog(
@@ -305,6 +313,15 @@ class MainActivity : ComponentActivity() {
                             runCatching { startActivity(QuarantineCutActivity.intent(this, record.id, QuarantineCutActivity.MODE_DELETE_RECORD)) }
                         }
                     )
+                } else if (showLLMStore) {
+                    LLMStoreScreen(
+                        context = this,
+                        onBack = { showLLMStore = false }
+                    )
+                } else if (showAIChat) {
+                    AIChatScreen(
+                        onBack = { showAIChat = false }
+                    )
                 } else if (showSettings) {
                     SettingsScreen(
                         settings = updateSettings,
@@ -351,43 +368,53 @@ class MainActivity : ComponentActivity() {
                         onBack = { showPhishing = false }
                     )
                 } else {
-                    DashboardScreen(
-                        state = state,
-                        otaState = otaState,
-                        defState = defState,
-                        deviceState = deviceState,
-                        protectionState = protectionState,
-                        installedVersionCode = OtaController.currentVersionCode(this),
-                        historyEntries = historyEntries,
-                        onScanApk = { apkPicker.launch(APK_MIME_TYPES) },
-                        onScanDevice = { includeSystem -> queueDeviceScan(includeSystem) },
-                        onUninstall = { packageName -> requestUninstall(packageName) },
-                        onProtectionModeChange = { mode ->
-                            ProtectionSettings.setMode(this, mode)
-                            applyProtectionMode(promptForStorage = true)
-                        },
-                        onProtectionQuietChange = { quiet -> ProtectionSettings.setQuietWhenClean(this, quiet) },
-                        onOpenHistory = { showHistory = true },
-                        storageGranted = storageGranted,
-                        protectionServiceRunning = protectionRunning,
-                        onRequestStorage = { showStorageRationale = true },
-                        onPickYaraRules = { yaraPicker.launch(ANY_MIME_TYPES) },
-                        onPickClamDatabase = { clamPicker.launch(ANY_MIME_TYPES) },
-                        onReloadEngine = { reloadEngine() },
-                        onCancelScan = { ScanController.cancelAll(this) },
-                        onOpenQuarantine = { showQuarantine = true },
-                        onCheckUpdate = { lifecycleScope.launch { OtaController.check(this@MainActivity) } },
-                        onDownloadUpdate = { startDownload() },
-                        onInstallUpdate = { installDownloadedUpdate() },
-                        onCheckDefinitions = { DefinitionsController.enqueueManualCheck(this) },
-                        edrSnapshot = edrSnapshot,
-                        onOpenAccessibilitySettings = { openAccessibilitySettings() },
-                        privacyState = privacyState,
-                        onOpenPrivacy = { openPrivacy() },
-                        onOpenPhishing = { showPhishing = true },
-                        healthSnapshot = healthSnapshot,
-                        onOpenSettings = { showSettings = true }
-                    )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        ChristmasSnowOverlay()
+                        DashboardScreen(
+                            state = state,
+                            otaState = otaState,
+                            defState = defState,
+                            deviceState = deviceState,
+                            protectionState = protectionState,
+                            installedVersionCode = OtaController.currentVersionCode(this),
+                            historyEntries = historyEntries,
+                            onScanApk = { apkPicker.launch(APK_MIME_TYPES) },
+                            onScanDevice = { includeSystem -> queueDeviceScan(includeSystem) },
+                            onUninstall = { packageName -> requestUninstall(packageName) },
+                            onProtectionModeChange = { mode ->
+                                ProtectionSettings.setMode(this, mode)
+                                applyProtectionMode(promptForStorage = true)
+                            },
+                            onProtectionQuietChange = { quiet -> ProtectionSettings.setQuietWhenClean(this, quiet) },
+                            onOpenHistory = { showHistory = true },
+                            storageGranted = storageGranted,
+                            protectionServiceRunning = protectionRunning,
+                            onRequestStorage = { showStorageRationale = true },
+                            onPickYaraRules = { yaraPicker.launch(ANY_MIME_TYPES) },
+                            onPickClamDatabase = { clamPicker.launch(ANY_MIME_TYPES) },
+                            onReloadEngine = { reloadEngine() },
+                            onCancelScan = { ScanController.cancelAll(this) },
+                            onOpenQuarantine = { showQuarantine = true },
+                            onCheckUpdate = { lifecycleScope.launch { OtaController.check(this@MainActivity) } },
+                            onDownloadUpdate = { startDownload() },
+                            onInstallUpdate = { installDownloadedUpdate() },
+                            onCheckDefinitions = { DefinitionsController.enqueueManualCheck(this) },
+                            edrSnapshot = edrSnapshot,
+                            onOpenAccessibilitySettings = { openAccessibilitySettings() },
+                            privacyState = privacyState,
+                            onOpenPrivacy = { openPrivacy() },
+                            onOpenPhishing = { showPhishing = true },
+                            healthSnapshot = healthSnapshot,
+                            onOpenSettings = { showSettings = true }
+                        )
+                        MainNavigationBar(
+                            onOtaClick = { lifecycleScope.launch { OtaController.check(this@MainActivity) } },
+                            onAvClick = { /* Dashboard'a dön veya AV ayarlarına git */ },
+                            onAiClick = { showAIChat = true },
+                            onLogCatClick = { showHistory = true },
+                            onStoreClick = { showLLMStore = true }
+                        )
+                    }
                 }
             }
         }
