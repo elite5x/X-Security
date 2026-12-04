@@ -1,11 +1,11 @@
 package org.xsecurity.scanner.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
@@ -54,7 +54,7 @@ fun MainNavigationBar(
 
             // 2. ANTIVİRÜS SEKMESİ
             NavButton(
-                icon = Icons.Default.Lock,
+                icon = Icons.Default.Home,
                 label = "AV",
                 onClick = onAvClick
             )
@@ -89,14 +89,14 @@ fun MainNavigationBar(
 
             // 4. LOGCAT MERKEZİ
             NavButton(
-                icon = Icons.Default.Analytics,
+                icon = Icons.Default.Home,
                 label = "LogCat",
                 onClick = onLogCatClick
             )
 
             // 5. LLM STORE (Market)
             NavButton(
-                icon = Icons.Default.CloudDownload,
+                icon = Icons.Default.Refresh,
                 label = "Store",
                 onClick = onStoreClick
             )

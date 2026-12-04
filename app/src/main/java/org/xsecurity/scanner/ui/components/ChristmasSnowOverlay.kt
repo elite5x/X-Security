@@ -43,7 +43,7 @@ fun ChristmasSnowOverlay() {
         snowflakes.forEach { flake ->
             flake.y += flake.speed
             // Rastgele yatay salınım
-            flake.x += Math.sin((flake.y / 100f).toDouble()).toFloat() * 1f
+            flake.x += Math.sin((flake.y / 100f).toDouble()).toFloat()
             
             if (flake.y > 2500f) {
                 // Ekrandan çıkan kar tanesini tekrar tepeye taşı
