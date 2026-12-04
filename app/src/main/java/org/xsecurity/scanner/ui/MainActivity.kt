@@ -379,16 +379,18 @@ class MainActivity : ComponentActivity() {
                             defState = defState,
                             deviceState = deviceState,
                             protectionState = protectionState,
-                            installedVersionCode = OtaController.currentVersionCode(this),
+                            installedVersionCode = OtaController.currentVersionCode(this@MainActivity),
                             historyEntries = historyEntries,
                             onScanApk = { apkPicker.launch(APK_MIME_TYPES) },
                             onScanDevice = { includeSystem -> queueDeviceScan(includeSystem) },
                             onUninstall = { packageName -> requestUninstall(packageName) },
                             onProtectionModeChange = { mode ->
-                                ProtectionSettings.setMode(this, mode)
+                                ProtectionSettings.setMode(this@MainActivity, mode)
                                 applyProtectionMode(promptForStorage = true)
                             },
-                            onProtectionQuietChange = { quiet -> ProtectionSettings.setQuietWhenClean(this, quiet) },
+                            onProtectionQuietChange = { quiet ->
+                                ProtectionSettings.setQuietWhenClean(this@MainActivity, quiet)
+                            },
                             onOpenHistory = { showHistory = true },
                             storageGranted = storageGranted,
                             protectionServiceRunning = protectionRunning,
@@ -396,12 +398,14 @@ class MainActivity : ComponentActivity() {
                             onPickYaraRules = { yaraPicker.launch(ANY_MIME_TYPES) },
                             onPickClamDatabase = { clamPicker.launch(ANY_MIME_TYPES) },
                             onReloadEngine = { reloadEngine() },
-                            onCancelScan = { ScanController.cancelAll(this) },
+                            onCancelScan = { ScanController.cancelAll(this@MainActivity) },
                             onOpenQuarantine = { showQuarantine = true },
                             onCheckUpdate = { lifecycleScope.launch { OtaController.check(this@MainActivity) } },
                             onDownloadUpdate = { startDownload() },
                             onInstallUpdate = { installDownloadedUpdate() },
-                            onCheckDefinitions = { DefinitionsController.enqueueManualCheck(this) },
+                            onCheckDefinitions = {
+                                DefinitionsController.enqueueManualCheck(this@MainActivity)
+                            },
                             edrSnapshot = edrSnapshot,
                             onOpenAccessibilitySettings = { openAccessibilitySettings() },
                             privacyState = privacyState,
