@@ -87,7 +87,7 @@ jobs:
           if [ "$gradle_status" -ne 0 ]; then
             echo "::group::Gradle unit-test failure summary"
             diagnostics="$RUNNER_TEMP/unit-test-diagnostics.log"
-            grep -E '^(FAILURE:|\\* What went wrong:|Execution failed for task|e: |Could not |Caused by:|\\* Exception is:)' "$log_file" \
+            grep -E '^(FAILURE:|\* What went wrong:|Execution failed for task|e: |Could not |Caused by:|\* Exception is:)' "$log_file" \
               | tail -n 40 > "$diagnostics" || true
             if [ ! -s "$diagnostics" ]; then tail -n 30 "$log_file" > "$diagnostics"; fi
             while IFS= read -r line; do
@@ -149,7 +149,81 @@ jobs:
           PYEOF
 
       - name: Run Android Lint Checks
-        run: ./gradlew --no-daemon :app:lintDebug
+        run: |
+          set +e
+          log_file="$RUNNER_TEMP/android-lint-gradle.log"
+          ./gradlew --no-daemon :app:lintDebug --stacktrace >"$log_file" 2>&1
+          gradle_status=$?
+          if [ "$gradle_status" -ne 0 ]; then
+            echo "::group::Android lint failure summary"
+            python3 - "$log_file" <<'PYEOF'
+          import glob, os, re, sys, xml.etree.ElementTree as ET
+          from urllib.parse import unquote, urlparse
+
+          def escape(value):
+              return (str(value).replace('%', '%25').replace('\r', '%0D')
+                      .replace('\n', '%0A').replace(':', '%3A').replace(',', '%2C'))
+
+          reports = sorted(set(glob.glob('app/build/reports/**/*lint-results*.xml', recursive=True)))
+          emitted = 0
+          for report in reports:
+              try:
+                  root = ET.parse(report).getroot()
+              except (ET.ParseError, OSError):
+                  continue
+              issues = list(root.iter('issue'))
+              issues.sort(key=lambda issue: issue.get('severity', 'warning').lower() != 'error')
+              for issue in issues:
+                  severity = issue.get('severity', 'warning').lower()
+                  level = 'error' if severity == 'error' else 'warning'
+                  location = issue.find('location')
+                  file_name = ''
+                  line_number = ''
+                  if location is not None:
+                      file_name = location.get('file', '')
+                      if file_name.startswith('file:'):
+                          file_name = unquote(urlparse(file_name).path)
+                      if os.path.isabs(file_name):
+                          try:
+                              relative = os.path.relpath(file_name, os.getcwd())
+                              if not relative.startswith('..' + os.sep):
+                                  file_name = relative
+                          except ValueError:
+                              pass
+                      start = location.find('start')
+                      if start is not None:
+                          line_number = start.get('line', '')
+                  title = 'Android lint ' + issue.get('id', 'issue')
+                  message = issue.get('message', 'Lint issue')
+                  params = []
+                  if file_name:
+                      params.append('file=' + escape(file_name))
+                  if line_number:
+                      params.append('line=' + escape(line_number))
+                  params.append('title=' + escape(title))
+                  print(f"::{level} {','.join(params)}::{escape(message)}")
+                  emitted += 1
+                  if emitted >= 50:
+                      print('::warning::Lint annotation output capped at 50 findings')
+                      break
+              if emitted >= 50:
+                  break
+
+          if emitted == 0:
+              print('::error::Lint failed without a parseable lint-results XML report.')
+              try:
+                  with open(sys.argv[1], encoding='utf-8', errors='replace') as log:
+                      lines = log.readlines()
+              except OSError:
+                  lines = []
+              pattern = re.compile(r'^(FAILURE:|\* What went wrong:|Execution failed for task|Caused by:|.*Exception|.*error:|.*Lint.*(failed|error))')
+              summary = [line.rstrip() for line in lines if pattern.search(line)]
+              for line in (summary[-40:] if summary else lines[-30:]):
+                  print('::error::' + escape(line))
+          PYEOF
+            echo "::endgroup::"
+          fi
+          exit "$gradle_status"
 
       - name: Build debug app and androidTest APKs
         run: ./gradlew --no-daemon :app:assembleStandardDebug :app:assembleStandardDebugAndroidTest
