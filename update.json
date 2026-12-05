@@ -1,11 +1,11 @@
 {
-  "versionCode": 25,
+  "versionCode": 26,
   "versionName": "0.93.0",
-  "apkUrl": "https://github.com/elite5x/X-Security/releases/download/v25/X-Security.apk",
-  "apkSha256": "d7d0da37ecb8d3ae2412da37224974628035a77621a7c68c87ff13ab64c4a028",
-  "apkSizeBytes": 11186819,
+  "apkUrl": "https://github.com/elite5x/X-Security/releases/download/v26/X-Security.apk",
+  "apkSha256": "064de9b0c95d0a69e294b652fca121cbf454a8c447dbf7ee8389669db7231cae",
+  "apkSizeBytes": 131165435,
   "minSdk": 26,
   "forceUpdate": false,
-  "changelog": "X-Security otomatik OTA güncellemesi (v25)",
-  "releaseNotes": "X-Security Otomatik OTA Güncellemesi (v25)"
+  "changelog": "X-Security otomatik OTA güncellemesi (v26)",
+  "releaseNotes": "X-Security Otomatik OTA Güncellemesi (v26)"
 }
