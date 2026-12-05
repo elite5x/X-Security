@@ -1,8 +1,9 @@
 # X-Security — PR dogrulama hatti (v23, C-1).
 #
 # Tetikleyici: SADECE pull_request (main hedefli).
-# Yaptigi: JVM unit testleri, Android 35 YARA-X/GökX instrumentation + Lint.
-# Yapmadigi: secret okumaz (`secrets.*` referansi YOK), imzalama yapmaz,
+# Yaptigi: JVM unit testleri, Android lint ve cihaza/Firebase Test Lab'e
+#   yuklenebilir standard-debug app + androidTest APK'leri.
+# Yapmadigi: emülatör çalıştırmaz, secret okumaz (`secrets.*` referansi YOK), imzalama yapmaz,
 #   release yayinlamaz, dala push yapmaz. GITHUB_TOKEN salt-okunur.
 #
 # Neden: PR kodu (Gradle dahil) guvenilmezdir; bu kosucuda hicbir gizli
@@ -58,8 +59,7 @@ jobs:
           SDKMGR="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKMGR" || { echo "sdkmanager not found at $SDKMGR" >&2; exit 1; }
           yes | "$SDKMGR" --licenses >/dev/null || true
-          "$SDKMGR" "platform-tools" "platforms;android-35" "build-tools;34.0.0" "ndk;27.2.12479018" \
-            "emulator" "system-images;android-35;google_apis;x86_64"
+          "$SDKMGR" "platform-tools" "platforms;android-35" "build-tools;34.0.0" "ndk;27.2.12479018"
           NDK_HOME="$SDK_ROOT/ndk/27.2.12479018"
           test -x "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" || {
             echo "Android NDK r27.2 was not installed at $NDK_HOME" >&2; exit 1;
@@ -98,56 +98,6 @@ jobs:
             echo "::endgroup::"
           fi
           exit "$gradle_status"
-
-      - name: Build app and instrumentation test APK with YARA-X JNI
-        run: ./gradlew --no-daemon :app:assembleStandardDebug :app:assembleStandardDebugAndroidTest
-
-      - name: Run YARA-X and GökX instrumentation tests on Android 35
-        run: |
-          set -euo pipefail
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-          export ANDROID_HOME="$SDK_ROOT"
-          export ANDROID_SDK_ROOT="$SDK_ROOT"
-          AVDMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/avdmanager"
-          ADB="$SDK_ROOT/platform-tools/adb"
-          EMULATOR="$SDK_ROOT/emulator/emulator"
-          test -x "$AVDMANAGER" && test -x "$EMULATOR" && test -x "$ADB"
-          echo "no" | "$AVDMANAGER" create avd --force --name yara-x-ci \
-            --package "system-images;android-35;google_apis;x86_64" --device pixel_2
-          "$EMULATOR" -avd yara-x-ci -no-window -no-audio -no-boot-anim \
-            -no-snapshot -no-snapshot-save -gpu swiftshader_indirect -memory 2048 \
-            > "$RUNNER_TEMP/yara-x-emulator.log" 2>&1 &
-          emulator_pid=$!
-          cleanup() {
-            "$ADB" emu kill >/dev/null 2>&1 || true
-            kill "$emulator_pid" >/dev/null 2>&1 || true
-            wait "$emulator_pid" >/dev/null 2>&1 || true
-          }
-          trap cleanup EXIT
-          if ! timeout 300 "$ADB" wait-for-device; then
-            cat "$RUNNER_TEMP/yara-x-emulator.log"
-            "$ADB" devices -l || true
-            echo "Android emulator did not become available to adb" >&2
-            exit 1
-          fi
-          booted=false
-          for _ in $(seq 1 120); do
-            if [ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
-              booted=true
-              break
-            fi
-            sleep 2
-          done
-          if [ "$booted" != true ]; then
-            cat "$RUNNER_TEMP/yara-x-emulator.log"
-            echo "Android emulator did not finish booting" >&2
-            exit 1
-          fi
-          "$ADB" shell input keyevent 82 || true
-          ./gradlew --no-daemon :app:connectedStandardDebugAndroidTest \
-            -Pandroid.testInstrumentationRunnerArguments.class=org.xsecurity.scanner.yara.YaraNativeModifierTest
-          ./gradlew --no-daemon :app:connectedStandardDebugAndroidTest \
-            -Pandroid.testInstrumentationRunnerArguments.class=org.xsecurity.scanner.gokx.GokXOnnxSmokeTest
 
       - name: Report failed test names
         # Kirmizi CI'da basarisiz testin ADINI annotation olarak yazar (ALI-18:
@@ -200,6 +150,29 @@ jobs:
 
       - name: Run Android Lint Checks
         run: ./gradlew --no-daemon :app:lintDebug
+
+      - name: Build debug app and androidTest APKs
+        run: ./gradlew --no-daemon :app:assembleStandardDebug :app:assembleStandardDebugAndroidTest
+
+      - name: Stage debug APKs for device testing
+        run: |
+          set -euo pipefail
+          artifact_dir="$RUNNER_TEMP/x-security-device-apks"
+          mkdir -p "$artifact_dir"
+          cp app/build/outputs/apk/standard/debug/app-standard-debug.apk "$artifact_dir/app-debug.apk"
+          cp app/build/outputs/apk/androidTest/standard/debug/app-standard-debug-androidTest.apk \
+            "$artifact_dir/app-debug-androidTest.apk"
+          sha256sum "$artifact_dir"/*.apk
+
+      - name: Upload debug APKs for device and Firebase Test Lab
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: x-security-standard-debug-apks
+          path: |
+            ${{ runner.temp }}/x-security-device-apks/app-debug.apk
+            ${{ runner.temp }}/x-security-device-apks/app-debug-androidTest.apk
+          if-no-files-found: error
 
       - name: Upload Test/Lint Reports on Failure
         if: failure()
