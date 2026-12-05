@@ -79,7 +79,21 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run Unit Tests
-        run: ./gradlew --no-daemon :app:testDebugUnitTest
+        run: |
+          set +e
+          log_file="$RUNNER_TEMP/unit-test-gradle.log"
+          ./gradlew --no-daemon :app:testDebugUnitTest --stacktrace >"$log_file" 2>&1
+          gradle_status=$?
+          if [ "$gradle_status" -ne 0 ]; then
+            echo "::group::Gradle unit-test failure details (last 30 lines)"
+            while IFS= read -r line; do
+              line=${line//'%'/'%25'}
+              line=${line//$'\r'/'%0D'}
+              printf '::error::%s\n' "$line"
+            done < <(tail -n 30 "$log_file")
+            echo "::endgroup::"
+          fi
+          exit "$gradle_status"
 
       - name: Build app and instrumentation test APK with YARA-X JNI
         run: ./gradlew --no-daemon :app:assembleStandardDebug :app:assembleStandardDebugAndroidTest
