@@ -2,13 +2,15 @@ package org.xsecurity.scanner.device
 
 import org.xsecurity.scanner.engine.ScanResult
 import org.xsecurity.scanner.engine.ScanStatus
+import org.xsecurity.scanner.engine.ThreatClassification
 import org.xsecurity.scanner.engine.ThreatMatch
+import java.util.LinkedHashMap
 
 /**
  * Tek bir kurulu uygulamanin tarama sonucu (UI + kalicilama modeli).
  *
- * [bytesScanned]/[durationMillis] (temel + split APK sonuclarinin toplami) tarama
- * gecmisi ve onbellek kayitlarina gercek veri tasir.
+ * [fileSizeBytes] and [bytesScanned] aggregate the base APK and split APK results.
+ * A packer marker remains a finding, but is not considered a confirmed infection.
  */
 data class AppScanEntry(
     val packageName: String,
@@ -18,6 +20,7 @@ data class AppScanEntry(
     val sha256: String? = null,
     val errorMessage: String? = null,
     val versionName: String? = null,
+    val fileSizeBytes: Long = 0L,
     val bytesScanned: Long = 0L,
     val durationMillis: Long = 0L,
     /**
@@ -32,12 +35,18 @@ data class AppScanEntry(
      */
     val partialScan: Boolean = false
 ) {
-    val isInfected: Boolean get() = threats.isNotEmpty()
-    val isFailed: Boolean get() = status == ScanStatus.FAILED
+    val hasFindings: Boolean get() = threats.isNotEmpty()
+    val actionableThreats: List<ThreatMatch> get() = ThreatClassification.actionableThreats(threats)
+    val indicatorThreats: List<ThreatMatch> get() = threats.filter { ThreatClassification.isPackerIndicator(it) }
+    val hasActionableThreats: Boolean get() = actionableThreats.isNotEmpty()
+    val hasPackerIndicators: Boolean get() = indicatorThreats.isNotEmpty()
+    val hasPackerOnlyIndicators: Boolean get() = ThreatClassification.hasPackerOnlyIndicators(threats)
+    val isInfected: Boolean get() = hasActionableThreats
+    val isFailed: Boolean get() = status == ScanStatus.FAILED || errorMessage != null
 }
 
 /**
- * Cihaz taramasinin **saf** ozet/birlestirme mantigi.
+ * Cihaz taramasinin saf ozet/birlestirme mantigi.
  *
  * Birden fazla APK (temel + split) tek uygulamaya aittir; sonuclar tek girdide
  * birlesir. Tum girdiler de mevcut [ScanStore]/gecmis kartinin anladigi tek bir
@@ -45,14 +54,17 @@ data class AppScanEntry(
  */
 object DeviceScanSummary {
 
+    const val DEVICE_SCAN_RESULT_PATH = "device://installed-apps"
+
     /** Ayni uygulamanin birden fazla APK sonucunu tek girdiye indirger. */
     fun mergeEntry(app: InstalledApp, results: List<ScanResult>): AppScanEntry {
         val threats = LinkedHashMap<String, ThreatMatch>()
         results.flatMap { it.threats }.forEach { threats.putIfAbsent("${it.engine}:${it.name}", it) }
         val failed = results.filter { !it.isComplete }
+        val hasFindings = threats.isNotEmpty()
         val status = when {
-            threats.isNotEmpty() -> ScanStatus.THREATS_FOUND
-            results.isEmpty() || failed.size == results.size -> ScanStatus.FAILED
+            hasFindings -> ScanStatus.THREATS_FOUND
+            results.isEmpty() || failed.isNotEmpty() -> ScanStatus.FAILED
             else -> ScanStatus.CLEAN
         }
         return AppScanEntry(
@@ -63,12 +75,14 @@ object DeviceScanSummary {
             sha256 = results.firstOrNull()?.sha256,
             errorMessage = failed.firstNotNullOfOrNull { it.errorMessage },
             versionName = app.versionName,
+            fileSizeBytes = results.sumOf { it.fileSize },
             bytesScanned = results.sumOf { it.bytesScanned },
             durationMillis = results.sumOf { it.durationMillis },
             // System and updated-system apps are carried into the UI so it can show the
             // "no action" treatment instead of a Remove button.
             isSystemPackage = app.isSystem || app.isUpdatedSystem,
-            partialScan = results.any { it.partialScan }
+            partialScan = results.any { it.partialScan } ||
+                (failed.isNotEmpty() && results.any { it.isComplete })
         )
     }
 
@@ -77,7 +91,7 @@ object DeviceScanSummary {
      * Tehdit adi `Etiket (paket): imza` bicimindedir ki liste tek basina anlasilsin.
      */
     fun toScanResult(entries: List<AppScanEntry>, durationMillis: Long, displayName: String): ScanResult {
-        val threats = entries.filter { it.isInfected }.flatMap { entry ->
+        val findings = entries.filter { it.hasFindings }.flatMap { entry ->
             entry.threats.map { threat ->
                 threat.copy(
                     name = "${entry.label}: ${threat.name}",
@@ -85,29 +99,59 @@ object DeviceScanSummary {
                 )
             }
         }
-        val failed = entries.count { it.isFailed }
-        val warnings = if (failed > 0) listOf("$failed app(s) could not be scanned") else emptyList()
+        val failed = failedCount(entries)
+        val incomplete = incompleteCount(entries)
+        val warnings = if (incomplete > 0) {
+            listOf("$incomplete installed app(s) have incomplete scan coverage")
+        } else {
+            emptyList()
+        }
         val status = when {
-            threats.isNotEmpty() -> ScanStatus.THREATS_FOUND
-            entries.isNotEmpty() && failed == entries.size -> ScanStatus.FAILED
+            findings.isNotEmpty() -> ScanStatus.THREATS_FOUND
+            entries.isNotEmpty() && failed > 0 -> ScanStatus.FAILED
             else -> ScanStatus.CLEAN
+        }
+        val errorMessage = when {
+            incomplete == 0 -> null
+            incomplete == entries.size -> "All eligible apps had incomplete APK coverage"
+            else -> "$incomplete installed app(s) had incomplete APK coverage"
         }
         return ScanResult(
             status = status,
-            filePath = "device://installed-apps",
+            filePath = DEVICE_SCAN_RESULT_PATH,
             fileName = displayName,
-            fileSize = 0L,
+            fileSize = entries.sumOf { it.fileSizeBytes },
             sha256 = null,
-            threats = threats,
-            bytesScanned = 0L,
+            threats = findings,
+            bytesScanned = entries.sumOf { it.bytesScanned },
             durationMillis = durationMillis,
             engineWarnings = warnings,
-            errorMessage = if (status == ScanStatus.FAILED) "No installed app could be scanned" else null,
-            partialScan = entries.any { it.partialScan }
+            errorMessage = errorMessage,
+            // Any unreadable target means the device-wide result has incomplete coverage.
+            partialScan = entries.any { it.partialScan || it.isFailed }
         )
     }
 
-    fun infectedCount(entries: List<AppScanEntry>): Int = entries.count { it.isInfected }
+    /**
+     * v24 stored a zero-byte aggregate for device scans while retaining per-app byte
+     * totals. Recover only that legacy case; never replace a non-zero summary.
+     */
+    fun restoreLegacyByteCount(result: ScanResult?, entries: List<AppScanEntry>): ScanResult? {
+        if (result == null || result.filePath != DEVICE_SCAN_RESULT_PATH || result.bytesScanned != 0L) return result
+        val restoredBytes = entries.sumOf { it.bytesScanned }
+        return if (restoredBytes > 0L) result.copy(bytesScanned = restoredBytes) else result
+    }
+
+    /** Number of installed apps with at least one signature finding (including indicators). */
+    fun flaggedCount(entries: List<AppScanEntry>): Int = entries.count { it.hasFindings }
+
+    /** Number of apps with an actionable, non-packer signature match. */
+    fun infectedCount(entries: List<AppScanEntry>): Int = entries.count { it.hasActionableThreats }
+
     fun failedCount(entries: List<AppScanEntry>): Int = entries.count { it.isFailed }
+
+    /** Apps with an error or partial result; a partial app is not counted as fully scanned. */
+    fun incompleteCount(entries: List<AppScanEntry>): Int = entries.count { it.isFailed || it.partialScan }
+
     fun cleanCount(entries: List<AppScanEntry>): Int = entries.count { it.status == ScanStatus.CLEAN }
 }

@@ -1,7 +1,7 @@
 # X-Security oltalama blok listesi (topluluk guncelleme kaynagi).
 #
 # Bu dosya uygulamadaki "Listeyi guncelle" dugmesinin cektigi adrestir:
-#   https://raw.githubusercontent.com/a23521745-hub/X-Security/main/phishing-blocklist.txt
+#   https://raw.githubusercontent.com/elite5x/X-Security/main/phishing-blocklist.txt
 # APK'ya gomulu tohum liste (`app/src/main/assets/phishing-blocklist.txt`) ile
 # BIRLESIK kullanilir; indirme basarisiz olursa onceki liste korunur.
 #

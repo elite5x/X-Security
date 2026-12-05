@@ -124,6 +124,18 @@ class PackageScanWorker(
                 )
                 ScanNotifications.showInstallThreat(context, entry)
             }
+            InstallShieldPolicy.Alert.INDICATOR_INFO -> {
+                DeviceScanStore.upsertEntry(context, entry)
+                ScanStore.publishResult(
+                    context,
+                    DeviceScanSummary.toScanResult(
+                        entries = listOf(entry),
+                        durationMillis = results.sumOf { it.durationMillis },
+                        displayName = context.getString(R.string.shield_result_name, entry.label)
+                    )
+                )
+                ScanNotifications.showInstallIndicator(context, entry)
+            }
             InstallShieldPolicy.Alert.CLEAN_INFO -> ScanNotifications.showInstallClean(context, entry)
             InstallShieldPolicy.Alert.PARTIAL_INFO -> ScanNotifications.showInstallPartial(context, entry)
             InstallShieldPolicy.Alert.FAILED_INFO -> notifyFailure(packageName, entry.errorMessage ?: context.getString(R.string.notif_failed_body))
@@ -157,10 +169,10 @@ class PackageScanWorker(
             durationMillis = entry.durationMillis,
             bytesScanned = entry.bytesScanned,
             appsScanned = 1,
-            appsFlagged = if (entry.isInfected) 1 else 0,
+            appsFlagged = if (entry.hasFindings) 1 else 0,
             threatCount = entry.threats.size,
             threats = ScanHistoryStore.threatsOf(entry.threats),
-            flaggedApps = if (entry.isInfected) {
+            flaggedApps = if (entry.hasFindings) {
                 listOf(ScanHistoryFlaggedApp(entry.packageName, entry.label, entry.threats.map { it.name }))
             } else {
                 emptyList()

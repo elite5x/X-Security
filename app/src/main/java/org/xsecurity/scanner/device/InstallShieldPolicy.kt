@@ -33,7 +33,7 @@ object InstallShieldPolicy {
         return name.ifBlank { null }
     }
 
-    enum class Alert { THREAT, CLEAN_INFO, PARTIAL_INFO, FAILED_INFO, NONE }
+    enum class Alert { THREAT, INDICATOR_INFO, CLEAN_INFO, PARTIAL_INFO, FAILED_INFO, NONE }
 
     /**
      * Tarama sonucuna gore bildirim karari.
@@ -45,9 +45,10 @@ object InstallShieldPolicy {
      * @param quietWhenClean kullanici temiz kurulumlar icin bildirim istemiyorsa true.
      */
     fun alertFor(entry: AppScanEntry, quietWhenClean: Boolean): Alert = when {
-        entry.isInfected -> Alert.THREAT
-        entry.isFailed -> Alert.FAILED_INFO
+        entry.hasActionableThreats -> Alert.THREAT
+        entry.hasFindings -> Alert.INDICATOR_INFO
         entry.partialScan -> Alert.PARTIAL_INFO
+        entry.isFailed -> Alert.FAILED_INFO
         quietWhenClean -> Alert.NONE
         else -> Alert.CLEAN_INFO
     }

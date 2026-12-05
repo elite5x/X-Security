@@ -43,6 +43,7 @@ import org.xsecurity.scanner.device.AppScanEntry
 import org.xsecurity.scanner.device.DeviceScanPhase
 import org.xsecurity.scanner.device.DeviceScanState
 import org.xsecurity.scanner.device.DeviceScanSummary
+import org.xsecurity.scanner.engine.ThreatClassification
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -127,19 +128,25 @@ fun DeviceScanCard(
                     color = MaterialTheme.colorScheme.error
                 )
                 state.phase == DeviceScanPhase.DONE -> {
-                    val infected = DeviceScanSummary.infectedCount(state.entries)
-                    val failed = DeviceScanSummary.failedCount(state.entries)
+                    val flagged = DeviceScanSummary.flaggedCount(state.entries)
+                    val incomplete = DeviceScanSummary.incompleteCount(state.entries)
                     Text(
                         text = stringResource(
                             R.string.device_scan_summary,
                             state.entries.size,
-                            infected,
-                            failed,
+                            flagged,
+                            incomplete,
                             state.cachedCount,
                             if (state.finishedAt > 0L) formatter.format(Date(state.finishedAt)) else ""
                         ),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (infected > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                        color = if (state.entries.any { it.hasActionableThreats }) {
+                            MaterialTheme.colorScheme.error
+                        } else if (flagged > 0) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
                     )
                 }
                 else -> Text(
@@ -149,7 +156,7 @@ fun DeviceScanCard(
                 )
             }
 
-            state.infected.forEach { entry -> InfectedAppRow(entry = entry, onUninstall = onUninstall) }
+            state.findings.forEach { entry -> FindingAppRow(entry = entry, onUninstall = onUninstall) }
 
             if (state.phase == DeviceScanPhase.DONE && state.entries.isNotEmpty()) {
                 TextButton(onClick = { showAll = !showAll }) {
@@ -161,7 +168,7 @@ fun DeviceScanCard(
                     )
                 }
                 if (showAll) {
-                    state.entries.filterNot { it.isInfected }.take(MAX_LISTED).forEach { entry ->
+                    state.entries.filterNot { it.hasFindings }.take(MAX_LISTED).forEach { entry ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -173,10 +180,18 @@ fun DeviceScanCard(
                             )
                             Text(
                                 text = stringResource(
-                                    if (entry.isFailed) R.string.device_scan_entry_failed else R.string.device_scan_entry_clean
+                                    when {
+                                        entry.isFailed && entry.bytesScanned == 0L -> R.string.device_scan_entry_failed
+                                        entry.isFailed || entry.partialScan -> R.string.device_scan_entry_partial
+                                        else -> R.string.device_scan_entry_clean
+                                    }
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (entry.isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (entry.isFailed || entry.partialScan) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
                             )
                         }
                     }
@@ -206,15 +221,25 @@ fun DeviceScanCard(
 }
 
 @Composable
-private fun InfectedAppRow(entry: AppScanEntry, onUninstall: (String) -> Unit) {
+private fun FindingAppRow(entry: AppScanEntry, onUninstall: (String) -> Unit) {
     // P0 emergency brake: a flagged system / updated-system package is shown as a report only.
     val safelistedSystem = SystemPackageTreatment.isSafelisted(entry.isSystemPackage)
+    val actionable = entry.hasActionableThreats
+    val isPackerOnly = entry.hasPackerOnlyIndicators
+    val findingColor = when {
+        safelistedSystem -> MaterialTheme.colorScheme.onSurfaceVariant
+        actionable -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.tertiary
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(
-                if (safelistedSystem) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
+                when {
+                    safelistedSystem -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    actionable -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+                    else -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f)
+                },
                 RoundedCornerShape(12.dp)
             )
             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -222,10 +247,10 @@ private fun InfectedAppRow(entry: AppScanEntry, onUninstall: (String) -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Icon(
-                imageVector = if (safelistedSystem) Icons.Filled.Info else Icons.Filled.Warning,
+                imageVector = if (actionable && !safelistedSystem) Icons.Filled.Warning else Icons.Filled.Info,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
-                tint = if (safelistedSystem) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                tint = findingColor
             )
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -236,10 +261,19 @@ private fun InfectedAppRow(entry: AppScanEntry, onUninstall: (String) -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 entry.threats.take(3).forEach { threat ->
+                    val packerMarker = ThreatClassification.isPackerIndicator(threat)
                     Text(
                         text = "• ${threat.name} (${threat.engine})",
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (packerMarker) MaterialTheme.colorScheme.tertiary else findingColor
                     )
+                    if (packerMarker) {
+                        Text(
+                            text = stringResource(R.string.threat_packer_indicator_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -256,7 +290,7 @@ private fun InfectedAppRow(entry: AppScanEntry, onUninstall: (String) -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        } else {
+        } else if (actionable) {
             Text(
                 text = stringResource(R.string.device_scan_advice),
                 style = MaterialTheme.typography.bodySmall,
@@ -267,6 +301,21 @@ private fun InfectedAppRow(entry: AppScanEntry, onUninstall: (String) -> Unit) {
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(stringResource(R.string.action_uninstall))
             }
+        } else if (isPackerOnly) {
+            Text(
+                text = stringResource(R.string.device_scan_indicator_advice),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (entry.isFailed || entry.partialScan) {
+            Text(
+                text = entry.errorMessage?.let { error ->
+                    stringResource(R.string.device_scan_entry_incomplete, error)
+                } ?: stringResource(R.string.status_coverage_incomplete),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
         }
     }
 }

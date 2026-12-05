@@ -10,7 +10,7 @@ import java.io.File
  *
  * Kalicilik: `filesDir/device-scan-cache.json`, icerigi
  * `{ "fingerprint": "<motor parmak izi>", "scannerVersion": <uygulama surum kodu>,
- *   "apps": { "<paket>": { versionCode, lastUpdateTime, entry } } }`.
+ *   "schemaVersion": <entry codec version>, "apps": { "<paket>": { versionCode, lastUpdateTime, entry } } }`.
  *
  *  - `fingerprint` [org.xsecurity.scanner.engine.ApkScannerEngine.fingerprint]'dir
  *    (imza dosyalarinin yol+boyut+mtime zinciri). Imza veritabani degisince parmak
@@ -20,6 +20,8 @@ import java.io.File
  *    uygulama guncellemesiyle degisebilir; imza parmak izi ayni kalsa bile eski
  *    surumun sonuclari yeniden kullanilmaz. Anahtari olmayan eski onbellekler
  *    ilk turda miss sayilir (guvenli yon).
+ *  - `schemaVersion` codec/meaning revision'idir; yeni dosya boyutu alanina gecis
+ *    gibi degisikliklerde eski entry'ler guvenli bicimde cache miss olur.
  *  - Uygulama anahtari `(versionCode, lastUpdateTime)` ikilidir: surum atlayan veya
  *    yerinde guncellenen APK yeniden taranir.
  *  - Kayit `entry-lite`'tir: [DeviceScanStore.encodeEntry] codec'iyle uretilen
@@ -31,6 +33,8 @@ import java.io.File
 object DeviceScanCache {
 
     const val FILE_NAME = "device-scan-cache.json"
+    const val CACHE_SCHEMA_VERSION = 2
+    private const val LEGACY_CACHE_SCHEMA_VERSION = 1
 
     data class CachedApp(
         val versionCode: Long,
@@ -42,7 +46,9 @@ object DeviceScanCache {
         val fingerprint: String,
         val apps: Map<String, CachedApp>,
         /** Uygulama surum kodu (motor/tespit mantigi surumu vekili). */
-        val scannerVersion: Long
+        val scannerVersion: Long,
+        /** Entry codec/meaning revision, independent of the installed app version. */
+        val schemaVersion: Int = CACHE_SCHEMA_VERSION
     )
 
     fun file(context: Context): File = File(context.filesDir, FILE_NAME)
@@ -64,7 +70,12 @@ object DeviceScanCache {
             val cachedApp = decodeCachedApp(item) ?: continue
             apps[key] = cachedApp
         }
-        return Snapshot(fingerprint, apps, root.optLong("scannerVersion", -1L))
+        return Snapshot(
+            fingerprint = fingerprint,
+            apps = apps,
+            scannerVersion = root.optLong("scannerVersion", -1L),
+            schemaVersion = root.optInt("schemaVersion", LEGACY_CACHE_SCHEMA_VERSION)
+        )
     }
 
     /** Atomik yazi: once `.tmp`, sonra rename (rename basaramazsa kopya). */
@@ -96,6 +107,7 @@ object DeviceScanCache {
         if (snapshot == null) return null
         if (snapshot.fingerprint != engineFingerprint) return null
         if (snapshot.scannerVersion != scannerVersion) return null
+        if (snapshot.schemaVersion != CACHE_SCHEMA_VERSION) return null
         val cached = snapshot.apps[app.packageName] ?: return null
         if (cached.versionCode != app.versionCode) return null
         if (cached.lastUpdateTime != app.lastUpdateTime) return null
@@ -121,6 +133,7 @@ object DeviceScanCache {
         val root = JSONObject()
         root.put("fingerprint", snapshot.fingerprint)
         root.put("scannerVersion", snapshot.scannerVersion)
+        root.put("schemaVersion", snapshot.schemaVersion)
         root.put("apps", apps)
         return root.toString()
     }

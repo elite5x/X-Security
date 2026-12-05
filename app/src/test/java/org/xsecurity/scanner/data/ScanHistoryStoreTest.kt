@@ -1,10 +1,12 @@
 package org.xsecurity.scanner.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import org.xsecurity.scanner.engine.ThreatMatch
 
 /**
  * [ScanHistoryStore] codec + kalicilik testleri (saf JVM): roundtrip, ust sinir,
@@ -161,4 +163,28 @@ class ScanHistoryStoreTest {
         assertEquals(false, legacy.partialScan)
         assertTrue(!legacy.isPartial)
     }
+
+    @Test
+    fun packerIndicatorAndIncompleteCoverageStayVisibleButNonActionable() {
+        val finding = entry(3000L, ScanHistoryType.DEVICE).copy(
+            status = "THREATS_FOUND",
+            threatCount = 1,
+            threats = ScanHistoryStore.threatsOf(
+                listOf(ThreatMatch("YARA", "Android_Packer_Jiagu"))
+            ),
+            warnings = listOf("1 installed app could not be scanned"),
+            partialScan = true
+        )
+
+        ScanHistoryStore.record(file, finding)
+        val decoded = ScanHistoryStore.load(file).single()
+
+        assertEquals("THREATS_FOUND", decoded.status)
+        assertTrue(decoded.isThreats)
+        assertFalse(decoded.isFailed)
+        assertTrue(decoded.isPartial)
+        assertTrue(decoded.hasPackerOnlyIndicators)
+        assertEquals("1 installed app could not be scanned", decoded.warnings.single())
+    }
+
 }

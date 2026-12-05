@@ -10,10 +10,14 @@
     <string name="status_queued">Scan queued…</string>
     <string name="status_scanning">Scanning</string>
     <string name="status_scanning_percent">%1$d%% of the file scanned</string>
-    <string name="status_clean">No threats found</string>
-    <string name="status_threats">%1$d threat(s) found</string>
+    <string name="status_clean">No signature matched in the scanned content</string>
+    <string name="status_threats">%1$d potential threat signature match(es)</string>
+    <string name="status_indicators">%1$d risk indicator(s) found</string>
+    <string name="status_partial">Partial scan — result is not conclusive</string>
+    <string name="status_coverage_incomplete">Some requested content was not scanned; matches apply only to the content that was read.</string>
     <string name="status_failed">Scan did not complete</string>
     <string name="status_result_summary">%1$s scanned · %2$d ms</string>
+    <string name="status_device_result_summary">Recorded APK bytes: %1$s · %2$d ms · cached results included</string>
 
     <string name="action_scan">Pick an APK and scan</string>
     <string name="action_scan_busy">Scan in progress…</string>
@@ -21,19 +25,25 @@
 
     <string name="lastscan_title">Last scan</string>
     <string name="lastscan_finished">Finished at</string>
-    <string name="lastscan_count">Files scanned</string>
-    <string name="lastscan_file">File</string>
-    <string name="lastscan_size">Size</string>
+    <string name="lastscan_count">Published result records (cumulative; not APK count)</string>
+    <string name="lastscan_file">Target</string>
+    <string name="lastscan_size">Target size (known APK bytes)</string>
+    <string name="lastscan_bytes">Bytes read by the scanner</string>
+    <string name="lastscan_bytes_device">Per-app bytes recorded (cached results included)</string>
     <string name="lastscan_hash">SHA-256 (first 16)</string>
     <string name="lastscan_duration">Duration</string>
     <string name="duration_ms">%1$d ms</string>
     <string name="value_none">—</string>
 
-    <string name="threats_title">Findings</string>
+    <string name="threats_title">Signature matches</string>
     <string name="threats_none">No signature matched</string>
     <string name="threats_none_hint">Neither the loaded rules nor the signatures matched this file.</string>
-    <string name="threats_found">%1$d finding(s)</string>
+    <string name="threats_found">%1$d signature match(es)</string>
     <string name="threats_unknown">Unknown: the scan did not complete.</string>
+    <string name="threats_partial">Only part of the target was scanned. No signature match was found in the scanned portion; this is not a clean bill of health.</string>
+    <string name="threats_coverage_incomplete">Coverage is incomplete. Listed matches apply only to the content that was scanned.</string>
+    <string name="threats_disclaimer">A signature match is a finding, not proof of malware. Packer/protector markers can also appear in legitimate apps; check the package and source before taking action.</string>
+    <string name="threat_packer_indicator_hint">Packer/protector marker — not proof that this app is malicious.</string>
     <string name="threats_more">and %1$d more finding(s)…</string>
 
     <string name="engine_title">Engine and signatures</string>
@@ -58,35 +68,49 @@
     <string name="notif_channel_name">Scan status</string>
     <string name="notif_channel_description">Progress and results of APK scans</string>
     <string name="notif_scanning_title">Scan in progress</string>
-    <string name="notif_clean_title">No threats found</string>
+    <string name="notif_clean_title">No signature matched in the scanned content</string>
     <string name="notif_clean_body">%1$s was scanned; no signature matched.</string>
-    <string name="notif_threats_title">%1$d threat(s) found</string>
+    <string name="notif_threats_title">%1$d potential threat signature match(es)</string>
+    <string name="notif_indicator_title">%1$d packer/protector marker(s) found</string>
+    <string name="notif_indicator_body">%1$s matched: %2$s. A packer/protector marker is not proof of malware.</string>
+    <string name="notif_packer_indicator_notice">Packer/protector markers are indicators, not proof of malware.</string>
     <string name="notif_failed_title">Scan did not complete</string>
     <string name="notif_failed_body">Engine or file error; open the app for details.</string>
-    <string name="notif_device_clean_title">Installed apps: no threats found</string>
-    <string name="notif_device_clean_body">%1$d app(s) scanned; %2$d could not be read. No signature matched.</string>
-    <string name="notif_device_threats_title">%1$d installed app(s) flagged</string>
+    <string name="notif_partial_title">Scan coverage incomplete</string>
+    <string name="notif_partial_body">Some requested content could not be scanned. No match in readable content is not a clean result.</string>
+    <string name="notif_result_coverage_note">Coverage is incomplete; listed matches apply only to readable content.</string>
+    <string name="notif_device_clean_title">Installed app scan: no signatures matched</string>
+    <string name="notif_device_partial_title">Installed app scan incomplete</string>
+    <string name="notif_device_clean_body">Processed %1$d eligible app(s); %2$d had incomplete coverage. No signatures matched readable content.</string>
+    <string name="notif_device_incomplete_notice">Coverage incomplete: %1$d eligible app(s) were not fully scanned. Listed matches apply only to scanned content.</string>
+    <string name="notif_device_threats_title">Potential threat signature matches in %1$d installed app(s)</string>
+    <string name="notif_device_indicators_title">Packer/protector indicators in %1$d installed app(s)</string>
+    <string name="notif_install_indicator_title">Packer/protector marker in %1$s</string>
+    <string name="notif_install_indicator_body">%1$s (%2$s) matched an informational packer/protector marker: %3$s. This is not proof of malware.</string>
     <string name="action_uninstall">Uninstall</string>
 
     <!-- Installed-app ("scan all") scan -->
     <string name="device_scan_title">Installed apps</string>
-    <string name="device_scan_hint">Every installed app’s APK is scanned on-device with the same YARA, ClamAV and hash layers. Known stalkerware is matched directly by community hashes.</string>
+    <string name="device_scan_hint">Scans eligible installed APKs on-device with the currently loaded rules. X-Security itself and unreadable packages are excluded; system apps are excluded unless selected. Unchanged packages may reuse local cached results.</string>
     <string name="device_scan_idle">Not scanned yet.</string>
-    <string name="device_scan_action">Scan all installed apps</string>
+    <string name="device_scan_action">Scan eligible installed apps</string>
     <string name="device_scan_queued">Preparing the installed-app scan…</string>
-    <string name="device_scan_progress">%1$d / %2$d · %3$s</string>
-    <string name="device_scan_summary">%1$d apps scanned · %2$d flagged · %3$d unreadable · %4$d from cache · %5$s</string>
-    <string name="device_scan_result_name">Installed apps (%1$d)</string>
+    <string name="device_scan_progress">Processed %1$d of %2$d eligible apps · %3$s</string>
+    <string name="device_scan_summary">%1$d eligible apps processed · %2$d with findings · %3$d incomplete · %4$d reused from cache · %5$s</string>
+    <string name="device_scan_result_name">Eligible installed apps (%1$d)</string>
     <string name="device_scan_include_system">Include system apps (slower)</string>
-    <string name="device_scan_show_all">Show all %1$d apps</string>
-    <string name="device_scan_hide_all">Hide the list (%1$d apps)</string>
+    <string name="device_scan_show_all">Show all %1$d eligible apps</string>
+    <string name="device_scan_hide_all">Hide the list (%1$d eligible apps)</string>
     <string name="device_scan_entry_clean">clean</string>
     <string name="device_scan_entry_failed">not scanned</string>
-    <string name="device_scan_advice">Uninstall opens the system confirmation screen; the app is never removed silently. If you suspect stalkerware, change your passwords from another device.</string>
+    <string name="device_scan_entry_partial">partial result</string>
+    <string name="device_scan_advice">A signature match is a finding, not proof on its own. Uninstall opens Android’s confirmation screen; nothing is removed silently. If you suspect stalkerware, change passwords from another device.</string>
+    <string name="device_scan_indicator_advice">A packer/protector marker identifies packaging technology and is not proof of malware. No uninstall action is offered for this marker alone.</string>
+    <string name="device_scan_entry_incomplete">Not fully scanned: %1$s</string>
     <string name="device_scan_rationale_title">Why does X-Security read your app list?</string>
     <string name="device_scan_rationale_body">To scan installed apps, X-Security lists every package on this device (QUERY_ALL_PACKAGES) and reads its APK file. The list and results stay on this device; nothing is uploaded. Stalkerware hides under innocent names, so the scan cannot rely on a fixed list of packages.</string>
-    <string name="notif_shield_threat_title">Threat in newly installed app: %1$s</string>
-    <string name="notif_shield_threat_body">%1$s (%2$s) matched: %3$s. Uninstall it now.</string>
+    <string name="notif_shield_threat_title">Potential threat signature in new app: %1$s</string>
+    <string name="notif_shield_threat_body">%1$s (%2$s) matched signature(s): %3$s. Review the app and source before deciding whether to uninstall.</string>
     <string name="notif_shield_password_advice">If you did not install this app yourself or suspect stalkerware, change your important passwords from another device and review account sessions.</string>
     <string name="notif_shield_clean_title">New app scanned</string>
     <string name="notif_shield_clean_body">%1$s (%2$s) was scanned right after installation; no signature matched.</string>
@@ -124,15 +148,17 @@
     <string name="history_minutes_ago">%1$d min ago</string>
     <string name="history_hours_ago">%1$d h ago</string>
     <string name="history_days_ago">%1$d d ago</string>
-    <string name="history_threats_count">%1$d threat(s)</string>
+    <string name="history_threats_count">%1$d potential signature match(es)</string>
+    <string name="history_indicators_count">%1$d packer/protector marker(s)</string>
     <string name="history_clean">clean</string>
     <string name="history_failed">failed</string>
     <string name="history_partial">partial scan</string>
     <string name="history_detail_time">Time</string>
     <string name="history_detail_type">Type</string>
-    <string name="history_detail_apps">%1$d scanned · %2$d flagged · %3$d from cache</string>
-    <string name="history_detail_bytes">Data scanned</string>
-    <string name="history_threats_title">Threats</string>
+    <string name="history_detail_apps">%1$d app record(s) included · %2$d with findings · %3$d from cache</string>
+    <string name="history_detail_bytes">Bytes scanned</string>
+    <string name="history_detail_bytes_device">Per-app bytes recorded (cache included)</string>
+    <string name="history_threats_title">Signature matches</string>
     <string name="history_flagged_apps">Flagged apps</string>
     <string name="history_engine_counters">Engine at scan time</string>
     <string name="history_counters_line">YARA %1$d rules · %2$d patterns · ClamAV %3$d · hash %4$d</string>
@@ -165,6 +191,14 @@
     <string name="device_scan_rationale_ok">Understood, scan</string>
 
     <!-- OTA (over-the-air) updater. Network is used ONLY for signed updates. -->
+    <string name="main_nav_home">Home</string>
+    <string name="main_nav_updates">Updates</string>
+    <string name="main_nav_history">History</string>
+    <string name="updates_title">Updates</string>
+    <string name="updates_intro">Review signed app updates here; APK downloads are started from this page and installation always requires Android’s confirmation. Optional daily checks run in the background. Signed definitions update through a separate channel and may install automatically.</string>
+    <string name="updates_installed_version">Installed app version: %1$s (%2$d)</string>
+    <string name="updates_safety_note">The app update is checked against its signed manifest and SHA-256 before Android’s installer opens. X-Security cannot silently install an APK.</string>
+
     <string name="ota_card_title">Updates</string>
     <string name="ota_idle_hint">In-app updates are RSA-signed and verified before installation; nothing installs without your confirmation.</string>
     <string name="ota_check">Check for updates</string>
@@ -217,9 +251,10 @@
 
     <!-- History tabs: summary + advanced live LogCat -->
     <string name="history_tab_summary">Summary (Simple Logs)</string>
-    <string name="history_tab_advanced">Advanced (Live LogCat)</string>
+    <string name="history_tab_advanced">Advanced (X-Security logs)</string>
 
     <!-- Advanced LogCat viewer -->
+    <string name="logcat_scope_note">Android limits ordinary apps to their own log entries unless they hold privileged READ_LOGS access. This view shows only X-Security logs available to this app, not device-wide logs.</string>
     <string name="logcat_filter_hint">Filter by tag or text…</string>
     <string name="logcat_pause">Pause</string>
     <string name="logcat_resume">Resume</string>
@@ -236,8 +271,8 @@
     <string name="edr_service_channel_description">Persistent status of the on-device behavioral monitor</string>
     <string name="edr_alert_channel_name">Suspicious background access</string>
     <string name="edr_alert_channel_description">High-priority alerts when an app uses the camera or microphone in the background</string>
-    <string name="edr_service_title">Behavioral monitor active</string>
-    <string name="edr_service_body">Watching for background camera and microphone use, on-device.</string>
+    <string name="edr_service_title">X-Security monitoring service running</string>
+    <string name="edr_service_body">Platform-limited AppOps listener. Ordinary installs may only see events Android exposes to X-Security; this is not device-wide process telemetry.</string>
     <string name="edr_alert_title">🚨 Suspicious Background Access Detected</string>
     <string name="edr_alert_body">%1$s accessed %3$s while %2$s!</string>
     <string name="edr_context_screen_off">the screen was off</string>
@@ -276,17 +311,18 @@
     <string name="settings_version">Version %1$s (%2$d)</string>
 
     <!-- Behavioral EDR status card -->
-    <string name="edr_card_title">Behavioral monitor</string>
-    <string name="edr_card_behavior_running">Behavior monitor is running</string>
-    <string name="edr_card_behavior_stopped">Behavior monitor stopped — reopen the app to restart it</string>
-    <string name="edr_card_behavior_off">The behavior monitor runs in “Always on” protection mode</string>
-    <string name="edr_card_behavior_passive">Detailed watching needs Android 10+; the service is idle on this device</string>
+    <string name="edr_card_title">Limited on-device sensor-use monitor</string>
+    <string name="edr_card_scope_note">Android limits ordinary apps to AppOps events it exposes to them (normally their own UID). This is not full-device telemetry or an AI threat analysis.</string>
+    <string name="edr_card_behavior_running">On-device monitoring service is running</string>
+    <string name="edr_card_behavior_stopped">Listener service stopped — reopen the app to retry</string>
+    <string name="edr_card_behavior_off">The listener runs only in “Always on” protection mode</string>
+    <string name="edr_card_behavior_passive">The AppOps event listener is not active. This card does not provide device-wide process telemetry.</string>
     <string name="edr_card_accessibility_on">Overlay monitor is enabled</string>
     <string name="edr_card_accessibility_off">Overlay monitor is off</string>
-    <string name="edr_card_accessibility_hint">Detects overlay windows over installer and permission screens. Enable it in the system Accessibility settings.</string>
+    <string name="edr_card_accessibility_hint">Checks for overlay windows over installer and permission screens only. Enable it in Android Accessibility settings.</string>
     <string name="edr_card_open_accessibility">Open Accessibility settings</string>
-    <string name="edr_card_alerts">%1$d alert(s) in the last 24 hours</string>
-    <string name="edr_card_no_alerts">No alerts in the last 24 hours</string>
+    <string name="edr_card_alerts">%1$d locally recorded alert(s) in the last 24 hours</string>
+    <string name="edr_card_no_alerts">No locally recorded alerts in the last 24 hours; this does not prove no suspicious activity occurred.</string>
 
     <!-- Privacy Advisor -->
     <string name="privacy_title">Privacy Advisor</string>

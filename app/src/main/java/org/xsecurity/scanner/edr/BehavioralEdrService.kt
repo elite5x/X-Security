@@ -69,6 +69,7 @@ class BehavioralEdrService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        detailedWatching = false
         ensureChannels(this)
         // 5 saniye kuralı: startForegroundService sonrası bildirim hemen verilmeli.
         startInForeground()
@@ -98,6 +99,7 @@ class BehavioralEdrService : Service() {
 
     private fun startWatching() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            detailedWatching = false
             Log.i(
                 EdrTriggerPolicy.TAG,
                 "AppOps active watching requires API 30+; EDR dormant on API " +
@@ -112,6 +114,7 @@ class BehavioralEdrService : Service() {
     private fun startWatchingApi30() {
         val ops = runCatching { getSystemService(AppOpsManager::class.java) }.getOrNull()
         if (ops == null) {
+            detailedWatching = false
             Log.w(EdrTriggerPolicy.TAG, "AppOpsManager unavailable; EDR cannot watch")
             return
         }
@@ -125,12 +128,15 @@ class BehavioralEdrService : Service() {
             )
             newWatcher.start()
             watcher = newWatcher
+            detailedWatching = true
         } catch (error: Exception) {
+            detailedWatching = false
             Log.w(EdrTriggerPolicy.TAG, "startWatchingActive failed: ${error.message}")
         }
     }
 
     private fun stopWatching() {
+        detailedWatching = false
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             watcher = null
             return
@@ -221,6 +227,11 @@ class BehavioralEdrService : Service() {
 
         @Volatile
         var running: Boolean = false
+            private set
+
+        /** True only after the AppOps watcher has successfully started. */
+        @Volatile
+        var detailedWatching: Boolean = false
             private set
 
         fun start(context: Context) {

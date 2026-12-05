@@ -29,7 +29,7 @@ export const Footer: React.FC = () => {
           {/* Links & Attributions */}
           <div className="flex flex-wrap items-center justify-center gap-6 text-xs font-mono text-cyber-slate">
             <a
-              href="https://github.com/a23521745-hub/X-Security"
+              href="https://github.com/elite5x/X-Security"
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center gap-1.5 hover:text-cyan transition-colors"

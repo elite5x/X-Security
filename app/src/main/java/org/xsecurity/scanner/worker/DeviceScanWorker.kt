@@ -260,11 +260,11 @@ class DeviceScanWorker(
             durationMillis = durationMillis,
             bytesScanned = bytesScanned,
             appsScanned = entries.size,
-            appsFlagged = DeviceScanSummary.infectedCount(entries),
+            appsFlagged = DeviceScanSummary.flaggedCount(entries),
             appsCached = cachedCount,
             threatCount = allThreats.size,
             threats = ScanHistoryStore.threatsOf(allThreats),
-            flaggedApps = entries.filter { it.isInfected }
+            flaggedApps = entries.filter { it.hasFindings }
                 .take(ScanHistoryStore.MAX_FLAGGED_APPS)
                 .map { app ->
                     ScanHistoryFlaggedApp(
@@ -275,7 +275,7 @@ class DeviceScanWorker(
                 },
             engineCounters = ScanHistoryStore.counters(engineInfo),
             warnings = warnings,
-            partialScan = entries.any { it.partialScan }
+            partialScan = entries.any { it.partialScan || it.isFailed }
         )
         runCatching { ScanHistoryStore.record(context, entry) }
     }

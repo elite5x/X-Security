@@ -40,6 +40,7 @@ class DeviceScanCacheTest {
         threats = threats,
         sha256 = "abcdef0123456789",
         versionName = "1.0",
+        fileSizeBytes = 4096L,
         bytesScanned = 2048L,
         durationMillis = 42L
     )
@@ -61,6 +62,7 @@ class DeviceScanCacheTest {
         DeviceScanCache.save(file, snapshot)
         val loaded = DeviceScanCache.load(file)
         assertNotNull(loaded)
+        assertEquals(DeviceScanCache.CACHE_SCHEMA_VERSION, loaded?.schemaVersion)
 
         assertEquals(entry(), DeviceScanCache.hitFor(loaded, "fp-1", 42L, app()))
         assertNull("farkli parmak izi: tum onbellek gecerli degil", DeviceScanCache.hitFor(loaded, "fp-2", 42L, app()))
@@ -72,20 +74,34 @@ class DeviceScanCacheTest {
     }
 
     @Test
-    fun legacySnapshotWithoutScannerVersionIsAlwaysMiss() {
+    fun missingScannerVersionIsAlwaysMiss() {
         val file = tempFile()
         val entryJson = DeviceScanStore.encodeEntry(entry())
         file.writeText(
-            "{\"fingerprint\":\"fp-1\",\"apps\":{\"com.example.app\":" +
+            "{\"fingerprint\":\"fp-1\",\"schemaVersion\":${DeviceScanCache.CACHE_SCHEMA_VERSION},\"apps\":{\"com.example.app\":" +
                 "{\"versionCode\":7,\"lastUpdateTime\":1000,\"entry\":$entryJson}}}"
         )
-        val loaded = DeviceScanCache.load(file)
-        assertNotNull(loaded)
-        assertEquals(-1L, loaded!!.scannerVersion)
+        val loaded = requireNotNull(DeviceScanCache.load(file))
+        assertEquals(-1L, loaded.scannerVersion)
+        assertEquals(DeviceScanCache.CACHE_SCHEMA_VERSION, loaded.schemaVersion)
         assertNull(
-            "surum anahtari olmayan eski onbellek guvenli yone miss sayilir",
+            "tarayici surum anahtari yoksa guvenli yonde miss sayilir",
             DeviceScanCache.hitFor(loaded, "fp-1", 42L, app())
         )
+    }
+
+    @Test
+    fun legacyEntrySchemaWithoutKnownApkSizeIsCacheMiss() {
+        val file = tempFile()
+        file.writeText(
+            """{"fingerprint":"fp-1","scannerVersion":42,"apps":{"com.example.app":{"versionCode":7,"lastUpdateTime":1000,"entry":{"package":"com.example.app","label":"Example","status":"CLEAN","threats":[],"bytes":2048}}}}"""
+        )
+
+        val loaded = requireNotNull(DeviceScanCache.load(file))
+
+        assertEquals(1, loaded.schemaVersion)
+        assertEquals(0L, loaded.apps.getValue("com.example.app").entry.fileSizeBytes)
+        assertNull(DeviceScanCache.hitFor(loaded, "fp-1", 42L, app()))
     }
 
     @Test

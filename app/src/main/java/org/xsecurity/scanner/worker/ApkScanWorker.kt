@@ -121,7 +121,10 @@ class ApkScanWorker(
         ScanStore.publishResult(context, result)
         if (result.isComplete) {
             val verdict = when {
-                result.threats.isNotEmpty() -> org.xsecurity.scanner.autopilot.SecuritySignal.Verdict.KNOWN_BAD
+                result.hasActionableThreats -> org.xsecurity.scanner.autopilot.SecuritySignal.Verdict.KNOWN_BAD
+                // Packer/protector markers identify packaging, not malware. Keep them visible,
+                // but never let them become an automatic known-bad/quarantine verdict.
+                result.hasPackerOnlyIndicators -> org.xsecurity.scanner.autopilot.SecuritySignal.Verdict.UNKNOWN
                 // ALI-18 review: kismi tarama "bilinen temiz" degildir — kanit eksik,
                 // hukmu UNKNOWN (tuzaga dusme: rozet gostermek yetmez, otomasyon da bilmeli).
                 result.status == org.xsecurity.scanner.engine.ScanStatus.CLEAN && !result.partialScan -> org.xsecurity.scanner.autopilot.SecuritySignal.Verdict.KNOWN_GOOD
@@ -134,6 +137,7 @@ class ApkScanWorker(
                     sha256 = result.sha256,
                     verdict = verdict,
                     engine = result.threats.map { it.engine }.distinct().sorted().joinToString(",").ifBlank { "signature_set" },
+                    verdictReasonCode = if (result.hasPackerOnlyIndicators) "file_packer_indicator_review" else null,
                     sourceUri = sourceUri,
                     origin = scanOrigin
                 )

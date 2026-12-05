@@ -41,7 +41,8 @@ object AutopilotRuntime {
                 when (evaluatedEvent.verdict) {
                     SecuritySignal.Verdict.KNOWN_BAD -> "file_signature_match"
                     SecuritySignal.Verdict.KNOWN_GOOD -> "file_scan_clean"
-                    SecuritySignal.Verdict.UNKNOWN -> "file_scan_incomplete"
+                    SecuritySignal.Verdict.UNKNOWN ->
+                        evaluatedEvent.verdictReasonCode ?: "file_scan_incomplete"
                 }
             )
             val autonomy = AutopilotSettings.level(appContext)

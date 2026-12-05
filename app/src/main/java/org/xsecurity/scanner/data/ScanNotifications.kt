@@ -59,16 +59,48 @@ object ScanNotifications {
         val title: String
         val body: String
         val importance: Int
+        val coverageNotice = if (!result.isComplete || result.partialScan) {
+            buildString {
+                append("\n\n")
+                append(context.getString(R.string.notif_result_coverage_note))
+                result.errorMessage?.takeIf { it.isNotBlank() }?.let {
+                    append("\n")
+                    append(it)
+                }
+            }
+        } else {
+            ""
+        }
         when {
+            result.hasActionableThreats -> {
+                title = context.getString(R.string.notif_threats_title, result.actionableThreats.size)
+                val indicatorNotice = if (result.indicatorThreats.isNotEmpty()) {
+                    "\n\n" + context.getString(R.string.notif_packer_indicator_notice)
+                } else {
+                    ""
+                }
+                body = result.actionableThreats.take(3).joinToString(", ") { it.name } + indicatorNotice + coverageNotice
+                importance = NotificationManager.IMPORTANCE_HIGH
+            }
+            result.hasFindings -> {
+                title = context.getString(R.string.notif_indicator_title, result.threats.size)
+                body = context.getString(
+                    R.string.notif_indicator_body,
+                    result.fileName,
+                    result.threats.take(3).joinToString(", ") { it.name }
+                ) + coverageNotice
+                importance = NotificationManager.IMPORTANCE_LOW
+            }
+            result.partialScan || (result.status != ScanStatus.FAILED && !result.isComplete) -> {
+                title = context.getString(R.string.notif_partial_title)
+                body = context.getString(R.string.notif_partial_body) +
+                    (result.errorMessage?.let { "\n\n" + it } ?: "")
+                importance = NotificationManager.IMPORTANCE_DEFAULT
+            }
             result.status == ScanStatus.FAILED -> {
                 title = context.getString(R.string.notif_failed_title)
                 body = result.errorMessage ?: context.getString(R.string.notif_failed_body)
                 importance = NotificationManager.IMPORTANCE_DEFAULT
-            }
-            result.isInfected -> {
-                title = context.getString(R.string.notif_threats_title, result.threats.size)
-                body = result.threats.take(3).joinToString(", ") { it.name }
-                importance = NotificationManager.IMPORTANCE_HIGH
             }
             else -> {
                 title = context.getString(R.string.notif_clean_title)
@@ -95,33 +127,59 @@ object ScanNotifications {
      * icin sistem kaldirma ekranini acan eylem (sessiz kaldirma yok; kullanici onaylar).
      */
     fun showDeviceScanResult(context: Context, entries: List<AppScanEntry>) {
-        val infected = entries.filter { it.isInfected }
-        val failed = entries.count { it.isFailed }
+        val flagged = entries.filter { it.hasFindings }
+        val infected = entries.filter { it.hasActionableThreats }
+        val indicators = flagged.filterNot { it.hasActionableThreats }
+        val hasPackerIndicators = flagged.any { it.hasPackerIndicators }
+        val incomplete = entries.count { it.isFailed || it.partialScan }
         val builder = base(context)
             .setSmallIcon(R.drawable.ic_stat_shield)
             .setOngoing(false)
             .setOnlyAlertOnce(false)
             .setAutoCancel(true)
-        if (infected.isEmpty()) {
-            val body = context.getString(R.string.notif_device_clean_body, entries.size, failed)
-            builder.setContentTitle(context.getString(R.string.notif_device_clean_title))
+        if (flagged.isEmpty()) {
+            val body = context.getString(R.string.notif_device_clean_body, entries.size, incomplete)
+            val title = context.getString(
+                if (incomplete > 0) R.string.notif_device_partial_title else R.string.notif_device_clean_title
+            )
+            builder.setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
         } else {
             // P0 emergency brake: system / updated-system packages are reported, never actionable.
             val notice = context.getString(R.string.scan_result_system_package_notice)
-            val body = infected.take(4).joinToString("\n") { entry ->
-                val line = "${entry.label} (${entry.packageName}): " +
-                    entry.threats.take(2).joinToString(", ") { it.name }
-                if (SystemPackageTreatment.isSafelisted(entry.isSystemPackage)) "$line — $notice" else line
+            val incompleteNotice = if (incomplete > 0) {
+                "\n\n" + context.getString(R.string.notif_device_incomplete_notice, incomplete)
+            } else {
+                ""
             }
-            builder.setContentTitle(context.getString(R.string.notif_device_threats_title, infected.size))
+            val packerNotice = if (hasPackerIndicators) {
+                "\n\n" + context.getString(R.string.notif_packer_indicator_notice)
+            } else {
+                ""
+            }
+            val body = flagged.take(4).joinToString("\n") { entry ->
+                val shownFindings = if (entry.hasActionableThreats) entry.actionableThreats else entry.threats
+                val line = "${entry.label} (${entry.packageName}): " +
+                    shownFindings.take(2).joinToString(", ") { it.name }
+                if (SystemPackageTreatment.isSafelisted(entry.isSystemPackage)) "$line — $notice" else line
+            } + incompleteNotice + packerNotice
+            val title = if (infected.isNotEmpty()) {
+                context.getString(R.string.notif_device_threats_title, infected.size)
+            } else {
+                context.getString(R.string.notif_device_indicators_title, indicators.size)
+            }
+            builder.setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setCategory(NotificationCompat.CATEGORY_ALARM)
-            infected.firstOrNull { SystemPackageTreatment.allowsRemovalActions(it.isSystemPackage) }
-                ?.let { actionable -> uninstallAction(context, actionable.packageName)?.let { builder.addAction(it) } }
+            if (infected.isNotEmpty()) {
+                builder.setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setCategory(NotificationCompat.CATEGORY_ALARM)
+                infected.firstOrNull { SystemPackageTreatment.allowsRemovalActions(it.isSystemPackage) }
+                    ?.let { actionable -> uninstallAction(context, actionable.packageName)?.let { builder.addAction(it) } }
+            } else {
+                builder.setSilent(true)
+            }
         }
         notify(context, builder.build())
     }
@@ -132,17 +190,28 @@ object ScanNotifications {
      * Ayri bildirim kimligi: suren bir el taramasinin ilerleme bildirimini ezmez.
      */
     fun showInstallThreat(context: Context, entry: AppScanEntry) {
-        val names = entry.threats.take(3).joinToString(", ") { it.name }
+        val names = entry.actionableThreats.take(3).joinToString(", ") { it.name }
         // P0 emergency brake: an updated-system package can be flagged here too — report only.
         val safelistedSystem = SystemPackageTreatment.isSafelisted(entry.isSystemPackage)
+        val packerNotice = if (entry.hasPackerIndicators) {
+            "\n\n" + context.getString(R.string.notif_packer_indicator_notice)
+        } else {
+            ""
+        }
+        val systemNotice = if (safelistedSystem) {
+            "\n\n" + context.getString(R.string.scan_result_system_package_notice) +
+                " — " + context.getString(R.string.scan_result_system_package_detail)
+        } else {
+            ""
+        }
+        val coverageNotice = if (entry.isFailed || entry.partialScan) {
+            "\n\n" + context.getString(R.string.notif_result_coverage_note) +
+                (entry.errorMessage?.let { "\n" + it } ?: "")
+        } else {
+            ""
+        }
         val body = context.getString(R.string.notif_shield_threat_body, entry.label, entry.packageName, names) +
-            "\n\n" + context.getString(R.string.notif_shield_password_advice) +
-            if (safelistedSystem) {
-                "\n\n" + context.getString(R.string.scan_result_system_package_notice) +
-                    " — " + context.getString(R.string.scan_result_system_package_detail)
-            } else {
-                ""
-            }
+            "\n\n" + context.getString(R.string.notif_shield_password_advice) + packerNotice + systemNotice + coverageNotice
         val builder = base(context)
             .setContentTitle(context.getString(R.string.notif_shield_threat_title, entry.label))
             .setContentText(body)
@@ -157,6 +226,40 @@ object ScanNotifications {
             uninstallAction(context, entry.packageName)?.let { builder.addAction(it) }
         }
         notifyOn(context, shieldNotificationId(entry.packageName), builder.build())
+    }
+
+    /**
+     * Packer/protector marker found at install time. Informational only: no uninstall
+     * action, no high-priority alarm, and no claim that the app is malicious.
+     */
+    fun showInstallIndicator(context: Context, entry: AppScanEntry) {
+        val names = entry.threats.take(4).joinToString(", ") { it.name }
+        val systemNotice = if (SystemPackageTreatment.isSafelisted(entry.isSystemPackage)) {
+            "\n\n" + context.getString(R.string.scan_result_system_package_notice)
+        } else {
+            ""
+        }
+        val incompleteNotice = if (entry.isFailed || entry.partialScan) {
+            "\n\n" + context.getString(R.string.notif_result_coverage_note) +
+                (entry.errorMessage?.let { "\n" + it } ?: "")
+        } else {
+            ""
+        }
+        val body = context.getString(
+            R.string.notif_install_indicator_body,
+            entry.label,
+            entry.packageName,
+            names
+        ) + systemNotice + incompleteNotice
+        val notification = base(context)
+            .setContentTitle(context.getString(R.string.notif_install_indicator_title, entry.label))
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setSmallIcon(R.drawable.ic_stat_shield)
+            .setSilent(true)
+            .setAutoCancel(true)
+            .build()
+        notifyOn(context, shieldNotificationId(entry.packageName), notification)
     }
 
     fun showInstallClean(context: Context, entry: AppScanEntry) {
@@ -178,7 +281,8 @@ object ScanNotifications {
      * dusuk onceliklidir (tehdit degil), ancak gosterilmesi zorunludur.
      */
     fun showInstallPartial(context: Context, entry: AppScanEntry) {
-        val body = context.getString(R.string.notif_shield_partial_body, entry.label, entry.packageName)
+        val body = context.getString(R.string.notif_shield_partial_body, entry.label, entry.packageName) +
+            (entry.errorMessage?.let { "\n\n" + it } ?: "")
         val notification = base(context)
             .setContentTitle(context.getString(R.string.notif_shield_partial_title))
             .setContentText(body)

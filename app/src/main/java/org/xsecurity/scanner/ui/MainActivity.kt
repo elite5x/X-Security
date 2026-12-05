@@ -15,7 +15,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -75,10 +77,9 @@ import org.xsecurity.scanner.ui.screens.HistoryScreen
 import org.xsecurity.scanner.ui.screens.PhishingScreen
 import org.xsecurity.scanner.ui.screens.PrivacyAdvisorScreen
 import org.xsecurity.scanner.ui.screens.SettingsScreen
+import org.xsecurity.scanner.ui.components.MainDestination
 import org.xsecurity.scanner.ui.components.MainNavigationBar
-import org.xsecurity.scanner.ui.components.ChristmasSnowOverlay
-import org.xsecurity.scanner.ui.components.LLMStoreScreen
-import org.xsecurity.scanner.ui.components.AIChatScreen
+import org.xsecurity.scanner.ui.screens.UpdateCenterScreen
 import org.xsecurity.scanner.ui.theme.XSecurityTheme
 import org.xsecurity.scanner.quarantine.QuarantineCutActivity
 import org.xsecurity.scanner.quarantine.QuarantineHonesty
@@ -136,15 +137,14 @@ class MainActivity : ComponentActivity() {
     private var showPrivacy by mutableStateOf(false)
     private var showPhishing by mutableStateOf(false)
     private var showQuarantine by mutableStateOf(false)
-    private var showLLMStore by mutableStateOf(false)
-    private var showAIChat by mutableStateOf(false)
+    private var showUpdates by mutableStateOf(false)
     private var autopilotPermissionRationale by mutableStateOf<AutopilotPermission?>(null)
     private var capabilityStates by mutableStateOf<Map<AutopilotPermission, Boolean>>(emptyMap())
     private var autopilotHealthScore by mutableStateOf(
         AutoPilotHealthScore(100, AutoPilotHealthScore.Grade.GOOD, emptyList())
     )
     /** EDR durum kartinin anlik gorunumu (onCreate/onResume'da tazelenir). */
-    private var edrSnapshot by mutableStateOf(EdrStatusSnapshot(false, false, true, false, 0))
+    private var edrSnapshot by mutableStateOf(EdrStatusSnapshot(false, false, false, false, 0))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -208,8 +208,7 @@ class MainActivity : ComponentActivity() {
                 BackHandler(enabled = showPrivacy) { showPrivacy = false }
                 BackHandler(enabled = showPhishing) { showPhishing = false }
                 BackHandler(enabled = showQuarantine) { showQuarantine = false }
-                BackHandler(enabled = showLLMStore) { showLLMStore = false }
-                BackHandler(enabled = showAIChat) { showAIChat = false }
+                BackHandler(enabled = showUpdates) { showUpdates = false }
                 BackHandler(enabled = autopilotPermissionRationale != null) { autopilotPermissionRationale = null }
                 if (showStorageRationale) {
                     AlertDialog(
@@ -316,15 +315,6 @@ class MainActivity : ComponentActivity() {
                             runCatching { startActivity(QuarantineCutActivity.intent(this, record.id, QuarantineCutActivity.MODE_DELETE_RECORD)) }
                         }
                     )
-                } else if (showLLMStore) {
-                    LLMStoreScreen(
-                        context = this,
-                        onBack = { showLLMStore = false }
-                    )
-                } else if (showAIChat) {
-                    AIChatScreen(
-                        onBack = { showAIChat = false }
-                    )
                 } else if (showSettings) {
                     SettingsScreen(
                         settings = updateSettings,
@@ -370,56 +360,73 @@ class MainActivity : ComponentActivity() {
                         },
                         onBack = { showPhishing = false }
                     )
-                } else {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        ChristmasSnowOverlay()
-                        DashboardScreen(
-                            state = state,
-                            otaState = otaState,
-                            defState = defState,
-                            deviceState = deviceState,
-                            protectionState = protectionState,
-                            installedVersionCode = OtaController.currentVersionCode(this@MainActivity),
-                            historyEntries = historyEntries,
-                            onScanApk = { apkPicker.launch(APK_MIME_TYPES) },
-                            onScanDevice = { includeSystem -> queueDeviceScan(includeSystem) },
-                            onUninstall = { packageName -> requestUninstall(packageName) },
-                            onProtectionModeChange = { mode ->
-                                ProtectionSettings.setMode(this@MainActivity, mode)
-                                applyProtectionMode(promptForStorage = true)
-                            },
-                            onProtectionQuietChange = { quiet ->
-                                ProtectionSettings.setQuietWhenClean(this@MainActivity, quiet)
-                            },
-                            onOpenHistory = { showHistory = true },
-                            storageGranted = storageGranted,
-                            protectionServiceRunning = protectionRunning,
-                            onRequestStorage = { showStorageRationale = true },
-                            onPickYaraRules = { yaraPicker.launch(ANY_MIME_TYPES) },
-                            onPickClamDatabase = { clamPicker.launch(ANY_MIME_TYPES) },
-                            onReloadEngine = { reloadEngine() },
-                            onCancelScan = { ScanController.cancelAll(this@MainActivity) },
-                            onOpenQuarantine = { showQuarantine = true },
-                            onCheckUpdate = { lifecycleScope.launch { OtaController.check(this@MainActivity) } },
-                            onDownloadUpdate = { startDownload() },
-                            onInstallUpdate = { installDownloadedUpdate() },
-                            onCheckDefinitions = {
-                                DefinitionsController.enqueueManualCheck(this@MainActivity)
-                            },
-                            edrSnapshot = edrSnapshot,
-                            onOpenAccessibilitySettings = { openAccessibilitySettings() },
-                            privacyState = privacyState,
-                            onOpenPrivacy = { openPrivacy() },
-                            onOpenPhishing = { showPhishing = true },
-                            healthSnapshot = healthSnapshot,
-                            onOpenSettings = { showSettings = true }
-                        )
+                } else if (showUpdates) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            UpdateCenterScreen(
+                                otaState = otaState,
+                                definitionsState = defState,
+                                engine = state.engine,
+                                installedVersionName = appVersionName(),
+                                installedVersionCode = OtaController.currentVersionCode(this@MainActivity),
+                                onCheckAppUpdate = {
+                                    lifecycleScope.launch { OtaController.check(this@MainActivity) }
+                                },
+                                onDownloadAppUpdate = { startDownload() },
+                                onInstallAppUpdate = { installDownloadedUpdate() },
+                                onCheckDefinitions = {
+                                    DefinitionsController.enqueueManualCheck(this@MainActivity)
+                                }
+                            )
+                        }
                         MainNavigationBar(
-                            onOtaClick = { lifecycleScope.launch { OtaController.check(this@MainActivity) } },
-                            onAvClick = { /* Dashboard'a dön veya AV ayarlarına git */ },
-                            onAiClick = { showAIChat = true },
-                            onLogCatClick = { showHistory = true },
-                            onStoreClick = { showLLMStore = true }
+                            selected = MainDestination.UPDATES,
+                            onSelect = { destination ->
+                                showUpdates = destination == MainDestination.UPDATES
+                            }
+                        )
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            DashboardScreen(
+                                state = state,
+                                deviceState = deviceState,
+                                protectionState = protectionState,
+                                historyEntries = historyEntries,
+                                onScanApk = { apkPicker.launch(APK_MIME_TYPES) },
+                                onScanDevice = { includeSystem -> queueDeviceScan(includeSystem) },
+                                onUninstall = { packageName -> requestUninstall(packageName) },
+                                onProtectionModeChange = { mode ->
+                                    ProtectionSettings.setMode(this@MainActivity, mode)
+                                    applyProtectionMode(promptForStorage = true)
+                                },
+                                onProtectionQuietChange = { quiet ->
+                                    ProtectionSettings.setQuietWhenClean(this@MainActivity, quiet)
+                                },
+                                onOpenHistory = { showUpdates = false; showHistory = true },
+                                storageGranted = storageGranted,
+                                protectionServiceRunning = protectionRunning,
+                                onRequestStorage = { showStorageRationale = true },
+                                onPickYaraRules = { yaraPicker.launch(ANY_MIME_TYPES) },
+                                onPickClamDatabase = { clamPicker.launch(ANY_MIME_TYPES) },
+                                onReloadEngine = { reloadEngine() },
+                                onCancelScan = { ScanController.cancelAll(this@MainActivity) },
+                                onOpenQuarantine = { showQuarantine = true },
+                                edrSnapshot = edrSnapshot,
+                                onOpenAccessibilitySettings = { openAccessibilitySettings() },
+                                privacyState = privacyState,
+                                onOpenPrivacy = { openPrivacy() },
+                                onOpenPhishing = { showPhishing = true },
+                                healthSnapshot = healthSnapshot,
+                                onOpenSettings = { showSettings = true }
+                            )
+                        }
+                        MainNavigationBar(
+                            selected = MainDestination.HOME,
+                            onSelect = { destination ->
+                                showUpdates = destination == MainDestination.UPDATES
+                            }
                         )
                     }
                 }

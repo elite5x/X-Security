@@ -10,6 +10,7 @@ import org.xsecurity.scanner.data.SignatureStore
 import org.xsecurity.scanner.device.InstalledAppsSource
 import org.xsecurity.scanner.engine.ScanEngines
 import org.xsecurity.scanner.engine.ScanResult
+import org.xsecurity.scanner.engine.ThreatClassification
 import org.xsecurity.scanner.phishing.PhishingHeuristics
 import org.xsecurity.scanner.phishing.PhishingScanner
 import org.xsecurity.scanner.phishing.PhishingStore
@@ -47,13 +48,20 @@ class ScannerVerdictProvider(
     }
 
     companion object {
-        fun classify(results: List<ScanResult>): SecuritySignal = when {
-            results.any { it.status == org.xsecurity.scanner.engine.ScanStatus.THREATS_FOUND || it.threats.isNotEmpty() } ->
-                signal(SecuritySignal.Verdict.KNOWN_BAD, SecuritySignal.Risk.HIGH, "signature_match")
-            // ALI-18 review: kismi tarama KNOWN_GOOD'a dusmez; eksik kanit UNKNOWN'dur.
-            results.isNotEmpty() && results.all { it.isComplete && !it.isInfected && !it.partialScan } ->
-                signal(SecuritySignal.Verdict.KNOWN_GOOD, SecuritySignal.Risk.LOW, "complete_scan_no_match")
-            else -> signal(SecuritySignal.Verdict.UNKNOWN, SecuritySignal.Risk.HIGH, "scan_incomplete")
+        fun classify(results: List<ScanResult>): SecuritySignal {
+            val findings = results.flatMap { it.threats }
+            return when {
+                ThreatClassification.hasActionableThreats(findings) ->
+                    signal(SecuritySignal.Verdict.KNOWN_BAD, SecuritySignal.Risk.HIGH, "signature_match")
+                ThreatClassification.hasPackerOnlyIndicators(findings) ->
+                    signal(SecuritySignal.Verdict.UNKNOWN, SecuritySignal.Risk.HIGH, "packer_indicator_only")
+                results.any { it.status == org.xsecurity.scanner.engine.ScanStatus.THREATS_FOUND } ->
+                    signal(SecuritySignal.Verdict.UNKNOWN, SecuritySignal.Risk.HIGH, "scan_finding_details_unavailable")
+                // ALI-18 review: kismi tarama KNOWN_GOOD'a dusmez; eksik kanit UNKNOWN'dur.
+                results.isNotEmpty() && results.all { it.isComplete && !it.hasFindings && !it.partialScan } ->
+                    signal(SecuritySignal.Verdict.KNOWN_GOOD, SecuritySignal.Risk.LOW, "complete_scan_no_match")
+                else -> signal(SecuritySignal.Verdict.UNKNOWN, SecuritySignal.Risk.HIGH, "scan_incomplete")
+            }
         }
 
         private suspend fun scanInstalledPackage(context: Context, packageName: String): List<ScanResult> =
