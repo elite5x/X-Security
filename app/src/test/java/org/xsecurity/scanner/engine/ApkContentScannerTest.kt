@@ -52,6 +52,18 @@ class ApkContentScannerTest {
         zip.closeEntry()
     }
 
+    private fun minimalDexHeader(): ByteArray = ByteArray(112).also { header ->
+        byteArrayOf('d'.code.toByte(), 'e'.code.toByte(), 'x'.code.toByte(), '\n'.code.toByte(),
+            '0'.code.toByte(), '3'.code.toByte(), '5'.code.toByte(), 0).copyInto(header)
+        putUInt32Le(header, 32, 112L) // file_size
+        putUInt32Le(header, 36, 112L) // header_size
+        putUInt32Le(header, 40, 0x12345678L) // endian_tag
+    }
+
+    private fun putUInt32Le(target: ByteArray, offset: Int, value: Long) {
+        repeat(4) { index -> target[offset + index] = (value ushr (index * 8)).toByte() }
+    }
+
     @Test
     fun deflatedEntryContentIsScanned() {
         val yara = yaraFile(
@@ -165,12 +177,14 @@ class ApkContentScannerTest {
     fun corruptZipFallsBackToRawScan() {
         val corrupt = tempFile(
             ".apk",
-            byteArrayOf(0x50, 0x4B, 0x03, 0x04) + "garbage garbage RAWNEEDLE garbage".toByteArray()
+            byteArrayOf(0x50, 0x4B, 0x03, 0x04) + minimalDexHeader() +
+                "garbage RAWNEEDLE garbage".toByteArray()
         )
 
         ApkContentScanner.withEntries(corrupt) { sources, notes ->
             assertTrue(sources.isEmpty())
             assertTrue("bozuk ZIP uyari uretmeli", notes.problems.isNotEmpty())
+            assertTrue("central-directory failure must be identified", notes.zipOpenFailed)
         }
 
         val yara = yaraFile("rule Raw { strings: ${'$'}a = \"RAWNEEDLE\" condition: any of them }")
@@ -181,6 +195,10 @@ class ApkContentScannerTest {
         assertEquals(ScanStatus.THREATS_FOUND, result.status)
         assertEquals(1, result.threats.size)
         assertTrue(result.engineWarnings.isNotEmpty())
+        assertTrue(
+            "raw DEX header must be analyzed even without an openable central directory: ${result.engineWarnings}",
+            result.engineWarnings.any { it.contains("Raw DEX header") && it.contains("version 035") }
+        )
         // ALI-18 EK-2: ham-tura dusen tarama kismidir, durustce isaretlenir.
         assertTrue(result.partialScan)
     }
