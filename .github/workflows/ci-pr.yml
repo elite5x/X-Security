@@ -172,10 +172,10 @@ jobs:
               except (ET.ParseError, OSError):
                   continue
               issues = list(root.iter('issue'))
-              issues.sort(key=lambda issue: issue.get('severity', 'warning').lower() != 'error')
+              issues.sort(key=lambda issue: issue.get('severity', 'warning').lower() not in ('error', 'fatal'))
               for issue in issues:
                   severity = issue.get('severity', 'warning').lower()
-                  level = 'error' if severity == 'error' else 'warning'
+                  level = 'error' if severity in ('error', 'fatal') else 'warning'
                   location = issue.find('location')
                   file_name = ''
                   line_number = ''

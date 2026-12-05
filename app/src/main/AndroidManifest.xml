@@ -64,11 +64,12 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.XSecurity">
 
-        <!-- GökX uses ONNX Runtime only for on-device inference. Do not allow an
-             optional runtime telemetry provider to auto-start from the dependency. -->
+        <!-- Remove the dependency's optional telemetry provider from the merged
+             manifest. MissingClass is ignored only for this merge-removal marker. -->
         <provider
             android:name="ai.onnxruntime.TelemetryInitializer"
-            tools:node="remove" />
+            tools:node="remove"
+            tools:ignore="MissingClass" />
 
         <!-- onceki surumde bu Activity sinifi hic yoktu: acilis ActivityNotFoundException ile cokuyordu -->
         <activity
