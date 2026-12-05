@@ -98,8 +98,7 @@ class CommunityValidatorTest {
     }
 
     @Test
-    fun unsupportedConditionMixedWithOfConstructRejectsCommunitySource() {
-        // The parser must not discard `uint16(0) == ... and` and reinterpret only `2 of them`.
+    fun uint16ConditionMixedWithOfConstructIsPreservedForNativeEvaluation() {
         val yar = """
             rule echap_style {
                 strings:
@@ -110,12 +109,15 @@ class CommunityValidatorTest {
             }
             rule Good { strings: ${'$'}g = "valid" condition: any of them }
         """.trimIndent()
-        try {
-            CommunityValidator.validate(yaraSource(), yar.toByteArray())
-            throw AssertionError("partially supported community YARA must be rejected")
-        } catch (expected: SignatureDatabaseException) {
-            assertTrue(expected.message!!.contains("kismen destekleniyor"))
-            assertTrue(expected.message!!.contains("echap_style"))
-        }
+
+        val validated = CommunityValidator.validate(yaraSource(), yar.toByteArray())
+        val parsed = org.xsecurity.scanner.yara.YaraRuleParser().parseSource(validated.content)
+
+        assertEquals(2, validated.yaraRules)
+        assertEquals(0, parsed.unparsableRules)
+        val integerRule = parsed.rules.single { it.name == "echap_style" }
+        assertTrue(integerRule.condition === org.xsecurity.scanner.yara.YaraCondition.NativeOnly)
+        assertTrue(integerRule.nativeCondition!!.contains("uint16(0) == 0x6564 and 2 of them"))
+        assertTrue(integerRule.nativeStringSection!!.contains("mspyonline.com"))
     }
 }

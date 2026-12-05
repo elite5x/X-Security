@@ -77,9 +77,11 @@ class YaraScanner(
         }
     }
 
-    /** Compile simple patterns locally; delegate regex/xor/base64/fullword strings to YARA-X. */
+    /** Compile simple patterns locally; delegate advanced strings and native-only conditions to YARA-X. */
     fun compile(rules: List<YaraRule>): Compiled {
-        val nativeCandidates = rules.indices.filter { rules[it].nativeStringSection != null }
+        val nativeCandidates = rules.indices.filter {
+            rules[it].nativeStringSection != null || rules[it].nativeCondition != null
+        }
         val nativeProblems = ArrayList<NativeCompileProblem>()
         val nativeNameToSourceIndex = LinkedHashMap<String, Int>()
         var nativeRuleSet: YaraXRules? = null
@@ -110,7 +112,11 @@ class YaraScanner(
                     for (sourceIndex in nativeCandidates) {
                         val rule = rules[sourceIndex]
                         val internalName = "xsec_native_pattern_$sourceIndex"
-                        val source = nativePatternRule(internalName, rule.nativeStringSection!!)
+                        val source = nativePatternRule(
+                            internalName,
+                            rule.nativeStringSection!!,
+                            rule.nativeCondition
+                        )
                         val diagnostic = try {
                             compiler.addSource(source)
                         } catch (error: Exception) {
@@ -123,7 +129,7 @@ class YaraScanner(
                         } else {
                             nativeProblems += NativeCompileProblem(
                                 rule.name,
-                                "YARA-X rejected string declarations: ${diagnostic.oneLine()}"
+                                "YARA-X rejected native rule source: ${diagnostic.oneLine()}"
                             )
                         }
                     }
@@ -159,7 +165,8 @@ class YaraScanner(
 
         val activeSourceIndices = rules.indices.filter { index ->
             val rule = rules[index]
-            rule.nativeStringSection == null || nativeNameToSourceIndex.containsValue(index)
+            (rule.nativeStringSection == null && rule.nativeCondition == null) ||
+                nativeNameToSourceIndex.containsValue(index)
         }
         val activeIndexBySource = activeSourceIndices.withIndex().associate { it.value to it.index }
         val activeRules = activeSourceIndices.map { rules[it] }
@@ -208,8 +215,11 @@ class YaraScanner(
         )
     }
 
-    private fun nativePatternRule(name: String, stringsSection: String): String =
-        "rule $name {\nstrings:\n$stringsSection\ncondition:\nany of them\n}\n"
+    private fun nativePatternRule(
+        name: String,
+        stringsSection: String,
+        condition: String?
+    ): String = "rule $name {\nstrings:\n$stringsSection\ncondition:\n${condition ?: "any of them"}\n}\n"
 
     private fun String.oneLine(limit: Int = 400): String =
         replace(Regex("\\s+"), " ").trim().take(limit)
@@ -262,6 +272,7 @@ class YaraScanner(
 
         val warnings = ArrayList<String>()
         val matchedPerRule = Array(compiled.rules.size) { HashSet<String>() }
+        val nativeConditionMatches = HashSet<Int>()
         var rawScanned = 0L
         var entriesScanned = 0L
         var truncated = false
@@ -293,7 +304,8 @@ class YaraScanner(
                     collectNativeMatches(
                         nativeScanner.scanFile(file.absolutePath),
                         compiled,
-                        matchedPerRule
+                        matchedPerRule,
+                        nativeConditionMatches
                     )
                     rawScanned = minOf(file.length(), maxBytesToScan)
                     onBytes(rawScanned)
@@ -371,7 +383,8 @@ class YaraScanner(
                             collectNativeMatches(
                                 nativeScanner.scanBytes(entry.bytes),
                                 compiled,
-                                matchedPerRule
+                                matchedPerRule,
+                                nativeConditionMatches
                             )
                         }
                         sourceScanned = maxOf(sourceScanned, entry.bytesRead)
@@ -402,9 +415,14 @@ class YaraScanner(
         val out = ArrayList<Match>()
         for (ruleIndex in compiled.rules.indices) {
             val rule = compiled.rules[ruleIndex]
-            if (nativeScanFailed && rule.nativeStringSection != null) continue
+            if (nativeScanFailed && (rule.nativeStringSection != null || rule.nativeCondition != null)) continue
             val matched = matchedPerRule[ruleIndex]
-            if (rule.condition.evaluate(matched, rule.stringIdentifiers)) {
+            val conditionMatched = if (rule.nativeCondition != null) {
+                ruleIndex in nativeConditionMatches
+            } else {
+                rule.condition.evaluate(matched, rule.stringIdentifiers)
+            }
+            if (conditionMatched) {
                 out += Match(
                     ruleName = rule.name,
                     strings = matched.sorted(),
@@ -449,7 +467,8 @@ class YaraScanner(
     private fun collectNativeMatches(
         json: String?,
         compiled: Compiled,
-        matchedPerRule: Array<HashSet<String>>
+        matchedPerRule: Array<HashSet<String>>,
+        nativeConditionMatches: MutableSet<Int>
     ) {
         if (json.isNullOrBlank()) throw IOException("YARA-X returned an empty scan result")
         val root = JSONObject(json)
@@ -463,6 +482,8 @@ class YaraScanner(
             val nativeIdentifier = nativeRule.optString("identifier")
             val activeRuleIndex = compiled.nativeRuleToRuleIndex[nativeIdentifier]
                 ?: throw IOException("YARA-X returned an unexpected rule identifier")
+            val rule = compiled.rules[activeRuleIndex]
+            if (rule.nativeCondition != null) nativeConditionMatches += activeRuleIndex
             val patterns = nativeRule.optJSONArray("patterns")
                 ?: throw IOException("YARA-X matching rule has no pattern results")
             var anyPatternMatched = false
@@ -480,7 +501,7 @@ class YaraScanner(
                     anyPatternMatched = true
                 }
             }
-            if (!anyPatternMatched) {
+            if (!anyPatternMatched && rule.nativeCondition == null) {
                 throw IOException("YARA-X returned a matching rule without any matched strings")
             }
         }

@@ -181,6 +181,29 @@ class YaraRuleParserTest {
     }
 
     @Test
+    fun uintReadConditionsAreKeptWholeForYaraX() {
+        val set = parser.parseSource(
+            """
+            rule IntegerHeader {
+                strings:
+                    ${'$'}a = "header-marker"
+                    ${'$'}b = "payload-marker"
+                condition:
+                    uint32(0) == 0x04030201 and 2 of them
+            }
+            """.trimIndent()
+        )
+
+        assertEquals(1, set.rules.size)
+        assertEquals(0, set.unparsableRules)
+        val rule = set.rules.single()
+        assertTrue(rule.condition === YaraCondition.NativeOnly)
+        assertEquals("uint32(0) == 0x04030201 and 2 of them", rule.nativeCondition)
+        assertTrue(rule.nativeStringSection!!.contains("header-marker"))
+        assertTrue(rule.nativeStringSection!!.contains("payload-marker"))
+    }
+
+    @Test
     fun unsupportedConditionDisablesTheWholeRuleWithoutFallback() {
         val set = parser.parseSource(
             """

@@ -74,6 +74,14 @@ sealed class YaraCondition {
             terms.any { it.test(matched) }
     }
 
+    /**
+     * The full condition is evaluated by YARA-X rather than the Kotlin subset evaluator.
+     * Returning false here is fail-closed if a caller accidentally skips native evaluation.
+     */
+    object NativeOnly : YaraCondition() {
+        override fun evaluate(matched: Set<String>, allStrings: Set<String>) = false
+    }
+
     /** Hicbir string'in eslesmesi beklenmeyen, daima yanlis kosul. */
     object Never : YaraCondition() {
         override fun evaluate(matched: Set<String>, allStrings: Set<String>) = false
