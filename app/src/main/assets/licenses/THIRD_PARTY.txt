@@ -1,0 +1,10 @@
+X-Security bundles the following native YARA components:
+
+- YARA-X, from the recursively pinned VirusTotal/yara-x submodule in
+  third_party/yarax_android/yarax_patches/yara-x; see YARA-X-LICENSE.txt.
+- The Android JNI wrapper from RevEngiSquad/yarax_android; see
+  YARAX-ANDROID-LICENSE.txt.
+
+The exact source revisions are pinned by the Git submodule commits in this
+repository. The JNI wrapper's Cargo.lock also pins its Rust dependencies; their
+license metadata and notices are available from the corresponding crates.

@@ -1,0 +1,56 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 0025d1c..71a82d2 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -302,3 +302,19 @@ pub extern "system" fn Java_org_revengi_abhi_yarax_Scanner_useMmap(
+ }
+-
++
++#[unsafe(no_mangle)]
++pub extern "system" fn Java_org_revengi_abhi_yarax_Scanner_setMaxScanSize(
++    _env: JNIEnv,
++    _class: JClass,
++    ptr: jlong,
++    max_bytes: jlong,
++) -> jstring {
++    if ptr == 0 || max_bytes <= 0 {
++        return std::ptr::null_mut();
++    }
++
++    let scanner_ptr = unsafe { &mut *(ptr as *mut NativeScanner) };
++    scanner_ptr.scanner.max_scan_size(max_bytes as usize);
++    std::ptr::null_mut()
++}
++
+ /// Escape a string for safe JSON embedding.
+diff --git a/src/main/java/org/revengi/abhi/yarax/Scanner.java b/src/main/java/org/revengi/abhi/yarax/Scanner.java
+index 852619f..4c1b127 100644
+--- a/src/main/java/org/revengi/abhi/yarax/Scanner.java
++++ b/src/main/java/org/revengi/abhi/yarax/Scanner.java
+@@ -92,3 +92,21 @@ public class Scanner implements AutoCloseable {
+     }
+-
++
++    /**
++     * Limits the number of bytes read from each scan target. YARA-X truncates
++     * larger files and in-memory buffers to this size.
++     *
++     * @param maxBytes positive maximum scan size in bytes
++     * @throws IllegalStateException if scanner is closed
++     * @throws IllegalArgumentException if maxBytes is not positive
++     */
++    public String setMaxScanSize(long maxBytes) {
++        if (nativePtr == 0) {
++            throw new IllegalStateException("Scanner is closed");
++        }
++        if (maxBytes <= 0) {
++            throw new IllegalArgumentException("Max scan size must be positive");
++        }
++        return setMaxScanSize(nativePtr, maxBytes);
++    }
++
+     /**
+@@ -164,2 +182,3 @@ public class Scanner implements AutoCloseable {
+     private static native String useMmap(long ptr, boolean enabled);
++    private static native String setMaxScanSize(long ptr, long maxBytes);
+     private static native String scanBytes(long ptr, byte[] data);

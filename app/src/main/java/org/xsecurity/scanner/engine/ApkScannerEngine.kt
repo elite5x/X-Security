@@ -41,9 +41,11 @@ class ApkScannerEngine private constructor(
     val clamAvDatabase: ClamAvDatabaseParser.Database?,
     val hashDatabase: ClamHashDatabaseParser.Database?,
     val fingerprint: String,
-    val warnings: List<String>
+    val warnings: List<String>,
+    private val yaraScanner: YaraScanner,
+    private val yaraCompiled: YaraScanner.Compiled
 ) {
-    val yaraPatternCount: Int = yaraRules.sumOf { rule -> rule.strings.sumOf { it.variants().size } }
+    val yaraPatternCount: Int = yaraCompiled.patternCount
     val clamAvSignatureCount: Int = clamAvDatabase?.size ?: 0
     val hashSignatureCount: Int = hashDatabase?.size ?: 0
     val hasAnyPattern: Boolean
@@ -57,8 +59,6 @@ class ApkScannerEngine private constructor(
      * `by lazy` (senkron) oldugu icin birden fazla thread (paralel cihaz taramasi)
      * ayni motoru ayni anda tarayabilir.
      */
-    private val yaraScanner: YaraScanner = YaraScanner()
-    private val yaraCompiled: YaraScanner.Compiled by lazy { yaraScanner.compile(yaraRules) }
     private val clamScanner: ClamAvScanner = ClamAvScanner()
     private val clamCompiled: ClamAvScanner.Compiled? by lazy {
         if (clamAvDatabase != null && clamAvSignatureCount > 0) {
@@ -217,7 +217,7 @@ class ApkScannerEngine private constructor(
             matches = emptyList(),
             scannedBytes = 0L,
             truncated = false,
-            patterns = yaraCompiled.patterns.size,
+            patterns = yaraCompiled.patternCount,
             droppedPatterns = yaraCompiled.matcher.unusablePatternCount
         )
         var clamOutcome: ClamAvScanner.Outcome? = null
@@ -330,7 +330,14 @@ class ApkScannerEngine private constructor(
             sha256 = preSha256,
             partialScan = yaraOutcome.truncated ||
                 (clamOutcome?.truncated == true) ||
-                zipProblems,
+                zipProblems ||
+                yaraStats.unparsableRules > 0 ||
+                yaraStats.unsupportedStrings > 0 ||
+                yaraStats.approximateConditions > 0 ||
+                warnings.any {
+                    it.startsWith("YARA layer failed to load:") ||
+                        it.startsWith("Community YARA source failed to load")
+                },
             threats = threats,
             bytesScanned = scanned,
             durationMillis = System.currentTimeMillis() - startedAt,
@@ -431,12 +438,12 @@ class ApkScannerEngine private constructor(
 
             val primaryRules = yaraResult?.rules ?: emptyList()
             val communityRules = communityYaraResults.flatMap { set -> set.rules }
-            val rules = primaryRules + communityRules
-            val stats = if (yaraResult == null && communityYaraResults.isEmpty()) {
+            val parsedRules = primaryRules + communityRules
+            val parsedStats = if (yaraResult == null && communityYaraResults.isEmpty()) {
                 YaraRuleSet.EMPTY
             } else {
                 YaraRuleSet(
-                    rules = rules,
+                    rules = parsedRules,
                     unparsableRules = (yaraResult?.unparsableRules ?: 0) +
                         communityYaraResults.sumOf { it.unparsableRules },
                     unsupportedStrings = (yaraResult?.unsupportedStrings ?: 0) +
@@ -446,28 +453,42 @@ class ApkScannerEngine private constructor(
                     skippedRuleNames = (yaraResult?.skippedRuleNames ?: emptyList()) +
                         communityYaraResults.flatMap { it.skippedRuleNames },
                     problems = (yaraResult?.problems ?: emptyList()) +
-                        communityYaraResults.flatMap { it.problems }
+                        communityYaraResults.flatMap { it.problems },
+                    deniedRuleNames = (yaraResult?.deniedRuleNames ?: emptyList()) +
+                        communityYaraResults.flatMap { it.deniedRuleNames }
                 )
             }
-            if (rules.isEmpty() && clamResult == null && mergedHashDatabase == null) {
-                return Result.failure(
-                    SignatureDatabaseException(
-                        "No signature layer could be loaded. " + warnings.joinToString(" ")
-                    )
-                )
-            }
+            val yaraScanner = YaraScanner()
+            val yaraCompiled = yaraScanner.compile(parsedRules)
+            val rules = yaraCompiled.rules
+            val nativeProblems = yaraCompiled.nativeCompileProblems
+            val stats = YaraRuleSet(
+                rules = rules,
+                unparsableRules = parsedStats.unparsableRules + nativeProblems.size,
+                unsupportedStrings = parsedStats.unsupportedStrings,
+                approximateConditions = parsedStats.approximateConditions,
+                skippedRuleNames = parsedStats.skippedRuleNames + nativeProblems.map { it.ruleName },
+                problems = parsedStats.problems + nativeProblems.map { problem ->
+                    "${problem.ruleName}: ${problem.message}"
+                },
+                deniedRuleNames = parsedStats.deniedRuleNames
+            )
             if (rules.isEmpty()) {
                 warnings += "YARA layer loaded with zero usable rules."
             }
             if (stats.unparsableRules > 0) {
-                warnings += "YARA: ${stats.unparsableRules} rules could not be parsed" +
+                warnings += "YARA: ${stats.unparsableRules} rule(s) were disabled because parsing or native compilation failed" +
                     if (stats.skippedRuleNames.isNotEmpty()) " (${stats.skippedRuleNames.take(3).joinToString(", ")})" else ""
+                stats.problems
+                    .filterNot { it.startsWith(org.xsecurity.scanner.yara.RuleDenylist.PROBLEM_PREFIX) }
+                    .take(3)
+                    .forEach { warnings += "YARA: $it" }
             }
             if (stats.unsupportedStrings > 0) {
-                warnings += "YARA: ${stats.unsupportedStrings} string(s) skipped due to unsupported syntax (regex/xor/base64/fullword)."
+                warnings += "YARA: ${stats.unsupportedStrings} unsupported/malformed string declaration(s); affected rule(s) were disabled."
             }
             if (stats.approximateConditions > 0) {
-                warnings += "YARA: ${stats.approximateConditions} rule(s) had an unparsable condition; fell back to 'any of them'."
+                warnings += "YARA: ${stats.approximateConditions} legacy approximate condition(s) detected; unsupported conditions are not accepted by the parser."
             }
             clamResult?.stats?.let { s ->
                 if (s.malformed > 0) warnings += "ClamAV: ${s.malformed} malformed line(s)."
@@ -486,6 +507,13 @@ class ApkScannerEngine private constructor(
             if (communityHashExtraCount > 0) {
                 warnings += "Community hashes: +$communityHashExtraCount signature(s) from ${communityHashDatabases.size} source(s)."
             }
+            if (rules.isEmpty() && clamResult == null && mergedHashDatabase == null) {
+                return Result.failure(
+                    SignatureDatabaseException(
+                        "No signature layer could be loaded. " + warnings.joinToString(" ")
+                    )
+                )
+            }
 
             return Result.success(
                 ApkScannerEngine(
@@ -500,7 +528,9 @@ class ApkScannerEngine private constructor(
                         *communityYaraFiles.toTypedArray(),
                         *communityHashFiles.toTypedArray()
                     ),
-                    warnings = warnings
+                    warnings = warnings,
+                    yaraScanner = yaraScanner,
+                    yaraCompiled = yaraCompiled
                 )
             )
         }

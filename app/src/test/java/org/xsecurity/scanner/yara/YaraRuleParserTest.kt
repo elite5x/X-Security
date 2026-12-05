@@ -142,7 +142,7 @@ class YaraRuleParserTest {
     }
 
     @Test
-    fun regexAndUnsupportedModifiersAreCountedNotSilentlyLost() {
+    fun regexAndXorAreDelegatedWhileUnknownModifiersDisableTheRule() {
         val set = parser.parseSource(
             """
             rule RegexOnly {
@@ -157,6 +157,12 @@ class YaraRuleParserTest {
                 condition:
                     any of them
             }
+            rule Unsupported {
+                strings:
+                    ${'$'}bad = "value" nocasex
+                condition:
+                    any of them
+            }
             rule Good {
                 strings:
                     ${'$'}g = "ok"
@@ -166,14 +172,16 @@ class YaraRuleParserTest {
             """.trimIndent()
         )
 
-        assertEquals("RegexOnly ve Xored taranabilir degil", listOf("Good"), set.rules.map { it.name })
-        assertEquals(2, set.unsupportedStrings)
-        assertEquals(2, set.unparsableRules)
+        assertEquals(listOf("RegexOnly", "Xored", "Good"), set.rules.map { it.name })
+        assertTrue(set.rules.take(2).all { it.nativeStringSection != null })
+        assertEquals(1, set.unsupportedStrings)
+        assertEquals(1, set.unparsableRules)
+        assertTrue(set.problems.any { it.contains("Unsupported") && it.contains("modifier") })
         assertTrue(set.isPartial)
     }
 
     @Test
-    fun unparsableConditionFallsBackToAnyOfThemAndIsReported() {
+    fun unsupportedConditionDisablesTheWholeRuleWithoutFallback() {
         val set = parser.parseSource(
             """
             rule Filesize {
@@ -182,12 +190,194 @@ class YaraRuleParserTest {
                 condition:
                     ${'$'}a and filesize > 100 and for all i in (1..2) : (${'$'}a at i)
             }
+            rule Good {
+                strings:
+                    ${'$'}b = "valid"
+                condition:
+                    any of them
+            }
             """.trimIndent()
         )
-        val rule = set.rules.single()
-        assertSame(YaraCondition.AnyOfThem, rule.condition)
-        assertTrue(rule.approximateCondition)
-        assertEquals(1, set.approximateConditions)
+        assertEquals(listOf("Good"), set.rules.map { it.name })
+        assertEquals(1, set.unparsableRules)
+        assertEquals(0, set.approximateConditions)
+        assertTrue(set.skippedRuleNames.contains("Filesize"))
+        assertTrue(set.problems.any { it.contains("Filesize") && it.contains("condition") })
+    }
+
+    @Test
+    fun regexXorBase64AndFullwordDeclarationsArePreservedForNativeMatching() {
+        val set = parser.parseSource(
+            """
+            rule RegexPattern {
+                strings:
+                    ${'$'}re = /payload-[0-9]{2,4}/ ascii
+                condition:
+                    ${'$'}re
+            }
+            rule XorPattern {
+                strings:
+                    ${'$'}xor = "secret" xor(1-255)
+                condition:
+                    ${'$'}xor
+            }
+            rule Base64Pattern {
+                strings:
+                    ${'$'}b64 = "payload" base64
+                condition:
+                    ${'$'}b64
+            }
+            rule FullwordPattern {
+                strings:
+                    ${'$'}whole = "agent" fullword
+                condition:
+                    ${'$'}whole
+            }
+            """.trimIndent()
+        )
+
+        assertEquals(
+            listOf("RegexPattern", "XorPattern", "Base64Pattern", "FullwordPattern"),
+            set.rules.map { it.name }
+        )
+        assertEquals(0, set.unparsableRules)
+        assertEquals(0, set.unsupportedStrings)
+        assertTrue(set.rules.all { it.nativeStringSection != null })
+        assertTrue(set.rules.map { it.stringIdentifiers }.flatten().containsAll(listOf("re", "xor", "b64", "whole")))
+    }
+
+    @Test
+    fun regexCommentsInsideCharacterClassesArePreservedForNativeCompilation() {
+        val set = parser.parseSource(
+            """
+            rule SlashCharacterClass {
+                strings:
+                    ${'$'}re = /path[//]marker/
+                condition:
+                    ${'$'}re
+            }
+            """.trimIndent()
+        )
+        assertEquals(1, set.rules.size)
+        assertTrue(set.rules.single().nativeStringSection!!.contains("/path[//]marker/"))
+    }
+
+    @Test
+    fun conditionReferencingAnUndefinedStringDisablesOnlyThatRule() {
+        val set = parser.parseSource(
+            """
+            rule BrokenCondition {
+                strings:
+                    ${'$'}a = "present"
+                condition:
+                    ${'$'}missing
+            }
+            rule BrokenWildcard {
+                strings:
+                    ${'$'}a = "present"
+                condition:
+                    any of (${'$'}missing*)
+            }
+            rule Good {
+                strings:
+                    ${'$'}b = "valid"
+                condition:
+                    any of them
+            }
+            """.trimIndent()
+        )
+        assertEquals(listOf("Good"), set.rules.map { it.name })
+        assertEquals(2, set.unparsableRules)
+        assertTrue(set.problems.any { it.contains("BrokenCondition") && it.contains("undefined") })
+        assertTrue(set.problems.any { it.contains("BrokenWildcard") && it.contains("undefined") })
+    }
+
+    @Test
+    fun malformedHexAndRegexDeclarationsAreReportedAndDisableTheirRules() {
+        val set = parser.parseSource(
+            """
+            rule BadHex {
+                strings:
+                    ${'$'}hex = { 41 4?x }
+                condition:
+                    ${'$'}hex
+            }
+            rule UnsupportedHex {
+                strings:
+                    ${'$'}hex = { 41 [1-2] 42 }
+                condition:
+                    ${'$'}hex
+            }
+            rule BadRegex {
+                strings:
+                    ${'$'}re = /unterminated
+                condition:
+                    ${'$'}re
+            }
+            rule Good {
+                strings:
+                    ${'$'}ok = "safe"
+                condition:
+                    any of them
+            }
+            """.trimIndent()
+        )
+
+        assertEquals(listOf("Good"), set.rules.map { it.name })
+        assertEquals(3, set.unparsableRules)
+        assertEquals(3, set.unsupportedStrings)
+        assertTrue(set.problems.any { it.contains("BadHex") && it.contains("malformed hex") })
+        assertTrue(set.problems.any { it.contains("UnsupportedHex") && it.contains("unsupported hex") })
+        assertTrue(set.problems.any { it.contains("BadRegex") && it.contains("malformed regex") })
+    }
+
+    @Test
+    fun malformedModifierDeclarationDisablesItsRule() {
+        val set = parser.parseSource(
+            """
+            rule Broken {
+                strings:
+                    ${'$'}a = "payload" xor(1-
+                condition:
+                    ${'$'}a
+            }
+            rule Good {
+                strings:
+                    ${'$'}b = "safe"
+                condition:
+                    any of them
+            }
+            """.trimIndent()
+        )
+        assertEquals(listOf("Good"), set.rules.map { it.name })
+        assertEquals(1, set.unparsableRules)
+        assertEquals(1, set.unsupportedStrings)
+        assertTrue(set.problems.any { it.contains("Broken") && it.contains("modifier") })
+    }
+
+    @Test
+    fun aPartiallyUnsupportedStringSectionDisablesTheWholeRule() {
+        val set = parser.parseSource(
+            """
+            rule Partial {
+                strings:
+                    ${'$'}supported = "needle"
+                    ${'$'}unsupported = "secret" nocasex
+                condition:
+                    ${'$'}supported
+            }
+            rule Good {
+                strings:
+                    ${'$'}ok = "safe"
+                condition:
+                    any of them
+            }
+            """.trimIndent()
+        )
+        assertEquals(listOf("Good"), set.rules.map { it.name })
+        assertEquals(1, set.unparsableRules)
+        assertEquals(1, set.unsupportedStrings)
+        assertTrue(set.problems.any { it.contains("Partial") && it.contains("rule disabled") })
     }
 
     @Test

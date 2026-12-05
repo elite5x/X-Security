@@ -3,10 +3,8 @@ package org.xsecurity.scanner.yara
 /**
  * Parse edilmis YARA kurali.
  *
- * [approximateCondition] `true` ise `condition:` tam cozumlenememis ve muhafazakar bir
- * varsayilana (`any of them`) dusurulmustur. Boyle kurallar raporda ayrica sayilir;
- * kullanicuya "kural motoru sinirli" dedirtmek icin degil, hangi kuralların tam
- * anlamda taranmadigini gostermek icin.
+ * [approximateCondition] legacy telemetry field. The parser no longer creates approximate
+ * rules: an unsupported condition disables the entire rule before it reaches the scanner.
  */
 class YaraRule(
     val name: String,
@@ -14,7 +12,9 @@ class YaraRule(
     val condition: YaraCondition,
     val approximateCondition: Boolean = false,
     /** Kuralin `meta:` bolumunden alinan `description` varsa. */
-    val description: String? = null
+    val description: String? = null,
+    /** Original strings section for YARA-X when a modifier needs native matching. */
+    val nativeStringSection: String? = null
 ) {
     val stringIdentifiers: Set<String> = strings.map { it.identifier }.toSet()
 }

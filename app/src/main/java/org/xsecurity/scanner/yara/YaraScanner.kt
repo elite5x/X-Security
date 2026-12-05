@@ -1,9 +1,17 @@
 package org.xsecurity.scanner.yara
 
+import org.json.JSONObject
+import org.revengi.abhi.yarax.Compiler as YaraXCompiler
+import org.revengi.abhi.yarax.Rules as YaraXRules
+import org.revengi.abhi.yarax.Scanner as YaraXScanner
 import org.xsecurity.scanner.engine.ApkContentScanner
 import org.xsecurity.scanner.matcher.BytePattern
 import org.xsecurity.scanner.matcher.BytePatternMatcher
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+
+private const val NATIVE_SCAN_TIMEOUT_SECONDS = 20
 
 /**
  * YARA kurallarini dosya iceriginde arar ve `condition:` bloğunu değerlendirir.
@@ -48,21 +56,125 @@ class YaraScanner(
      * Bir kural setinin taranabilir hali. Kurallar -> kalip derlemesi pahali oldugundan
      * ([ApkContentScanner] ile tek dosya icin bircok akis taranirken) bir kez yapilir.
      */
+    internal class NativeCompileProblem(
+        val ruleName: String,
+        val message: String
+    )
+
     class Compiled internal constructor(
         internal val rules: List<YaraRule>,
         internal val patterns: List<BytePattern>,
         internal val patternRule: List<Int>,
         internal val patternString: List<Int>,
-        internal val matcher: BytePatternMatcher
-    )
+        internal val matcher: BytePatternMatcher,
+        internal val nativeRules: YaraXRules?,
+        internal val nativeRuleToRuleIndex: Map<String, Int>,
+        internal val nativeCompileProblems: List<NativeCompileProblem>,
+        val patternCount: Int
+    ) : AutoCloseable {
+        override fun close() {
+            runCatching { nativeRules?.close() }
+        }
+    }
 
-    /** Kurallari kalip matcher'ina cevirir. Bos kural listesi gecerlidir (bosa calisir). */
+    /** Compile simple patterns locally; delegate regex/xor/base64/fullword strings to YARA-X. */
     fun compile(rules: List<YaraRule>): Compiled {
+        val nativeCandidates = rules.indices.filter { rules[it].nativeStringSection != null }
+        val nativeProblems = ArrayList<NativeCompileProblem>()
+        val nativeNameToSourceIndex = LinkedHashMap<String, Int>()
+        var nativeRuleSet: YaraXRules? = null
+
+        if (nativeCandidates.isNotEmpty()) {
+            val compiler = try {
+                YaraXCompiler()
+            } catch (error: Exception) {
+                nativeCandidates.forEach { index ->
+                    nativeProblems += NativeCompileProblem(
+                        rules[index].name,
+                        "YARA-X JNI unavailable: ${error.message ?: error.javaClass.simpleName}"
+                    )
+                }
+                null
+            } catch (error: LinkageError) {
+                nativeCandidates.forEach { index ->
+                    nativeProblems += NativeCompileProblem(
+                        rules[index].name,
+                        "YARA-X JNI unavailable: ${error.message ?: error.javaClass.simpleName}"
+                    )
+                }
+                null
+            }
+
+            if (compiler != null) {
+                try {
+                    for (sourceIndex in nativeCandidates) {
+                        val rule = rules[sourceIndex]
+                        val internalName = "xsec_native_pattern_$sourceIndex"
+                        val source = nativePatternRule(internalName, rule.nativeStringSection!!)
+                        val diagnostic = try {
+                            compiler.addSource(source)
+                        } catch (error: Exception) {
+                            error.message ?: error.javaClass.simpleName
+                        } catch (error: LinkageError) {
+                            error.message ?: error.javaClass.simpleName
+                        }
+                        if (diagnostic.isNullOrBlank()) {
+                            nativeNameToSourceIndex[internalName] = sourceIndex
+                        } else {
+                            nativeProblems += NativeCompileProblem(
+                                rule.name,
+                                "YARA-X rejected string declarations: ${diagnostic.oneLine()}"
+                            )
+                        }
+                    }
+
+                    if (nativeNameToSourceIndex.isNotEmpty()) {
+                        nativeRuleSet = compiler.build()
+                    }
+                } catch (error: Exception) {
+                    val failedNames = nativeNameToSourceIndex.values.map { rules[it].name }
+                    nativeNameToSourceIndex.clear()
+                    nativeRuleSet = null
+                    failedNames.forEach { name ->
+                        nativeProblems += NativeCompileProblem(
+                            name,
+                            "YARA-X could not build native rules: ${error.message ?: error.javaClass.simpleName}"
+                        )
+                    }
+                } catch (error: LinkageError) {
+                    val failedNames = nativeNameToSourceIndex.values.map { rules[it].name }
+                    nativeNameToSourceIndex.clear()
+                    nativeRuleSet = null
+                    failedNames.forEach { name ->
+                        nativeProblems += NativeCompileProblem(
+                            name,
+                            "YARA-X JNI unavailable: ${error.message ?: error.javaClass.simpleName}"
+                        )
+                    }
+                } finally {
+                    runCatching { compiler.close() }
+                }
+            }
+        }
+
+        val activeSourceIndices = rules.indices.filter { index ->
+            val rule = rules[index]
+            rule.nativeStringSection == null || nativeNameToSourceIndex.containsValue(index)
+        }
+        val activeIndexBySource = activeSourceIndices.withIndex().associate { it.value to it.index }
+        val activeRules = activeSourceIndices.map { rules[it] }
+        val nativeRuleToRuleIndex = nativeNameToSourceIndex.mapNotNull { (name, sourceIndex) ->
+            activeIndexBySource[sourceIndex]?.let { name to it }
+        }.toMap()
+
         val patterns = ArrayList<BytePattern>()
         val patternRule = ArrayList<Int>()
         val patternString = ArrayList<Int>()
-        for (ruleIndex in rules.indices) {
-            val rule = rules[ruleIndex]
+        for (ruleIndex in activeRules.indices) {
+            val rule = activeRules[ruleIndex]
+            // Any rule with a YARA-X string section is matched wholly by the native engine;
+            // mixing Kotlin's approximate patterns into it could change modifier semantics.
+            if (rule.nativeStringSection != null) continue
             for (stringIndex in rule.strings.indices) {
                 val declaration = rule.strings[stringIndex]
                 for (variant in declaration.variants()) {
@@ -79,15 +191,40 @@ class YaraScanner(
             }
         }
         val matcher = BytePatternMatcher(patterns, chunkSize, maxBytesToScan)
-        return Compiled(rules, patterns, patternRule, patternString, matcher)
+        val patternCount = activeRules.sumOf { rule ->
+            if (rule.nativeStringSection != null) rule.stringIdentifiers.size
+            else rule.strings.sumOf { it.variants().size }
+        }
+        return Compiled(
+            activeRules,
+            patterns,
+            patternRule,
+            patternString,
+            matcher,
+            nativeRuleSet,
+            nativeRuleToRuleIndex,
+            nativeProblems,
+            patternCount
+        )
     }
+
+    private fun nativePatternRule(name: String, stringsSection: String): String =
+        "rule $name {\nstrings:\n$stringsSection\ncondition:\nany of them\n}\n"
+
+    private fun String.oneLine(limit: Int = 400): String =
+        replace(Regex("\\s+"), " ").trim().take(limit)
 
     /** Tek dosyayi (yalnizca ham baytlarini) tarar — geriye donusum-uyumlu kisa yol. */
     fun match(file: File, rules: List<YaraRule>, onBytes: (Long) -> Unit = {}): Outcome {
         if (rules.isEmpty() || !file.isFile) {
             return Outcome(emptyList(), 0L, truncated = false, patterns = 0, droppedPatterns = 0)
         }
-        return matchBundle(compile(rules), file, emptyList(), 0L, onBytes)
+        val compiled = compile(rules)
+        return try {
+            matchBundle(compiled, file, emptyList(), 0L, onBytes)
+        } finally {
+            compiled.close()
+        }
     }
 
     /**
@@ -109,16 +246,16 @@ class YaraScanner(
                 emptyList(),
                 0L,
                 truncated = false,
-                patterns = compiled.patterns.size,
+                patterns = compiled.patternCount,
                 droppedPatterns = compiled.matcher.unusablePatternCount
             )
         }
-        if (compiled.matcher.isEmpty) {
+        if (compiled.patterns.isEmpty() && compiled.nativeRules == null) {
             return Outcome(
                 matches = emptyList(),
                 scannedBytes = 0L,
                 truncated = false,
-                patterns = 0,
+                patterns = compiled.patternCount,
                 droppedPatterns = compiled.matcher.unusablePatternCount
             )
         }
@@ -128,69 +265,144 @@ class YaraScanner(
         var rawScanned = 0L
         var entriesScanned = 0L
         var truncated = false
+        var nativeScanFailed = false
         var budget = entryBudget.coerceAtLeast(0L)
-
-        // Kaynak 1: dosyanin ham baytlari.
-        file.inputStream().buffered().use { stream ->
-            val scan = compiled.matcher.scan(
-                stream,
-                maxPositionsPerId = 0,
-                onBytesConsumed = { consumed ->
-                    rawScanned = consumed
-                    onBytes(rawScanned + entriesScanned)
-                }
-            )
-            absorb(scan.matchedIds, matchedPerRule, compiled)
-            rawScanned = scan.bytesScanned
-            if (scan.truncated) truncated = true
+        val nativeScanner = if (compiled.nativeRules != null) {
+            try {
+                createNativeScanner(compiled.nativeRules)
+            } catch (error: Exception) {
+                warnings += "YARA-X scanner unavailable: ${error.message ?: error.javaClass.simpleName}."
+                null
+            } catch (error: LinkageError) {
+                warnings += "YARA-X JNI unavailable: ${error.message ?: error.javaClass.simpleName}."
+                null
+            }
+        } else {
+            null
+        }
+        if (compiled.nativeRules != null && nativeScanner == null) {
+            truncated = true
+            nativeScanFailed = true
         }
 
-        // Kaynak 2..n: ZIP girdilerinin acilmis icerigi.
-        for (source in entrySources) {
-            if (budget <= 0L) {
-                truncated = true
-                break
+        try {
+            // Native scans use the same byte ceiling as the Kotlin matcher. Scanning a path
+            // lets YARA-X mmap large inputs instead of copying a whole APK into the managed heap.
+            if (nativeScanner != null) {
+                try {
+                    collectNativeMatches(
+                        nativeScanner.scanFile(file.absolutePath),
+                        compiled,
+                        matchedPerRule
+                    )
+                    rawScanned = minOf(file.length(), maxBytesToScan)
+                    onBytes(rawScanned)
+                    if (file.length() > maxBytesToScan) truncated = true
+                } catch (error: Exception) {
+                    warnings += "YARA-X raw-file scan failed (${error.message ?: error.javaClass.simpleName})."
+                    truncated = true
+                    nativeScanFailed = true
+                } catch (error: LinkageError) {
+                    warnings += "YARA-X raw-file scan unavailable (${error.message ?: error.javaClass.simpleName})."
+                    truncated = true
+                    nativeScanFailed = true
+                }
             }
-            var sourceScanned = 0L
-            try {
-                source.open().use { stream ->
+
+            // The Kotlin path remains streaming for basic patterns. Advanced-modifier rules
+            // are excluded from it and evaluated by YARA-X; matching string IDs are combined.
+            if (!compiled.matcher.isEmpty) {
+                file.inputStream().buffered().use { stream ->
                     val scan = compiled.matcher.scan(
                         stream,
-                        maxBytesToScan = budget,
                         maxPositionsPerId = 0,
                         onBytesConsumed = { consumed ->
-                            sourceScanned = consumed
-                            onBytes(rawScanned + entriesScanned + sourceScanned)
+                            rawScanned = maxOf(rawScanned, consumed)
+                            onBytes(rawScanned + entriesScanned)
                         }
                     )
                     absorb(scan.matchedIds, matchedPerRule, compiled)
-                    sourceScanned = scan.bytesScanned
+                    rawScanned = maxOf(rawScanned, scan.bytesScanned)
                     if (scan.truncated) truncated = true
-                    // ALI-18 #3: girdi-basina cap asimi — girdinin basi tarandi
-                    // (eslesmeler YUKARIDA islendi, kayip yok), kalani raporlu
-                    // atlandi. Bayrak temiz-EOF ile birlikte gelir; istisna yok.
-                    if ((stream as? ApkContentScanner.CappedInputStream)?.capBreached == true) {
-                        warnings += "ZIP entry '${source.name}' exceeded the per-entry limit " +
-                            "(${ApkContentScanner.MAX_ENTRY_BYTES / (1024L * 1024L)} MiB); " +
-                            "remaining bytes were not scanned."
+                }
+            }
+
+            // Decompressed ZIP entries are scanned independently by YARA-X, then their
+            // matching IDs join the rule-level condition set just like Kotlin matches.
+            for (source in entrySources) {
+                if (budget <= 0L) {
+                    truncated = true
+                    break
+                }
+                var sourceScanned = 0L
+                if (!compiled.matcher.isEmpty) {
+                    try {
+                        source.open().use { stream ->
+                            val scan = compiled.matcher.scan(
+                                stream,
+                                maxBytesToScan = budget,
+                                maxPositionsPerId = 0,
+                                onBytesConsumed = { consumed ->
+                                    sourceScanned = consumed
+                                    onBytes(rawScanned + entriesScanned + sourceScanned)
+                                }
+                            )
+                            absorb(scan.matchedIds, matchedPerRule, compiled)
+                            sourceScanned = scan.bytesScanned
+                            if (scan.truncated) truncated = true
+                            if ((stream as? ApkContentScanner.CappedInputStream)?.capBreached == true) {
+                                warnings += "ZIP entry '${source.name}' exceeded the per-entry limit " +
+                                    "(${ApkContentScanner.MAX_ENTRY_BYTES / (1024L * 1024L)} MiB); " +
+                                    "remaining bytes were not scanned."
+                                truncated = true
+                            }
+                        }
+                    } catch (error: Exception) {
+                        warnings += "ZIP entry '${source.name}' could not be scanned" +
+                            " (${error.message ?: error.javaClass.simpleName})."
                         truncated = true
                     }
                 }
-            } catch (error: Exception) {
-                // Tek bir bozuk girdi (CRC vb.) taramayi oldurmaz; uyari uretir.
-                // ALI-18 review: okunamayan girdi = kismi tarama (rozet icin bayrak sart).
-                warnings += "ZIP entry '${source.name}' could not be scanned" +
-                    " (${error.message ?: error.javaClass.simpleName})."
-                truncated = true
-                sourceScanned = 0L
+                if (nativeScanner != null && budget > 0L && !nativeScanFailed) {
+                    try {
+                        val limit = minOf(budget, maxBytesToScan, ApkContentScanner.MAX_ENTRY_BYTES)
+                        val entry = readEntryForNative(source, limit)
+                        if (entry.bytes.isNotEmpty()) {
+                            collectNativeMatches(
+                                nativeScanner.scanBytes(entry.bytes),
+                                compiled,
+                                matchedPerRule
+                            )
+                        }
+                        sourceScanned = maxOf(sourceScanned, entry.bytesRead)
+                        if (entry.truncated) {
+                            warnings += "ZIP entry '${source.name}' exceeded its scan byte limit; remaining bytes were not scanned."
+                            truncated = true
+                        }
+                    } catch (error: Exception) {
+                        warnings += "YARA-X could not scan ZIP entry '${source.name}'" +
+                            " (${error.message ?: error.javaClass.simpleName})."
+                        truncated = true
+                        nativeScanFailed = true
+                    } catch (error: LinkageError) {
+                        warnings += "YARA-X JNI could not scan ZIP entry '${source.name}'" +
+                            " (${error.message ?: error.javaClass.simpleName})."
+                        truncated = true
+                        nativeScanFailed = true
+                    }
+                }
+                entriesScanned += sourceScanned
+                budget = (budget - sourceScanned).coerceAtLeast(0L)
+                onBytes(rawScanned + entriesScanned)
             }
-            entriesScanned += sourceScanned
-            budget = (budget - sourceScanned).coerceAtLeast(0L)
+        } finally {
+            runCatching { nativeScanner?.close() }
         }
 
         val out = ArrayList<Match>()
         for (ruleIndex in compiled.rules.indices) {
             val rule = compiled.rules[ruleIndex]
+            if (nativeScanFailed && rule.nativeStringSection != null) continue
             val matched = matchedPerRule[ruleIndex]
             if (rule.condition.evaluate(matched, rule.stringIdentifiers)) {
                 out += Match(
@@ -205,10 +417,93 @@ class YaraScanner(
             matches = out,
             scannedBytes = rawScanned + entriesScanned,
             truncated = truncated,
-            patterns = compiled.patterns.size,
+            patterns = compiled.patternCount,
             droppedPatterns = compiled.matcher.unusablePatternCount,
             warnings = warnings
         )
+    }
+
+    private data class NativeEntry(val bytes: ByteArray, val bytesRead: Long, val truncated: Boolean)
+
+    private fun createNativeScanner(rules: YaraXRules): YaraXScanner {
+        val scanner = YaraXScanner(rules)
+        try {
+            checkNativeStatus(scanner.setTimeout(NATIVE_SCAN_TIMEOUT_SECONDS), "timeout")
+            checkNativeStatus(scanner.setMaxMatchesPerPattern(1), "match cap")
+            checkNativeStatus(scanner.setMaxScanSize(maxBytesToScan), "scan-size limit")
+            checkNativeStatus(scanner.useMmap(true), "memory mapping")
+            return scanner
+        } catch (error: Exception) {
+            runCatching { scanner.close() }
+            throw error
+        } catch (error: LinkageError) {
+            runCatching { scanner.close() }
+            throw error
+        }
+    }
+
+    private fun checkNativeStatus(message: String?, operation: String) {
+        if (!message.isNullOrBlank()) throw IOException("YARA-X $operation setup failed: ${message.oneLine()}")
+    }
+
+    private fun collectNativeMatches(
+        json: String?,
+        compiled: Compiled,
+        matchedPerRule: Array<HashSet<String>>
+    ) {
+        if (json.isNullOrBlank()) throw IOException("YARA-X returned an empty scan result")
+        val root = JSONObject(json)
+        val nativeError = root.optString("error")
+        if (nativeError.isNotBlank()) throw IOException("YARA-X scan error: ${nativeError.oneLine()}")
+        val matchingRules = root.optJSONArray("matches")
+            ?: throw IOException("YARA-X scan result has no matches array")
+        for (ruleIndex in 0 until matchingRules.length()) {
+            val nativeRule = matchingRules.optJSONObject(ruleIndex)
+                ?: throw IOException("YARA-X scan result contains a malformed rule")
+            val nativeIdentifier = nativeRule.optString("identifier")
+            val activeRuleIndex = compiled.nativeRuleToRuleIndex[nativeIdentifier]
+                ?: throw IOException("YARA-X returned an unexpected rule identifier")
+            val patterns = nativeRule.optJSONArray("patterns")
+                ?: throw IOException("YARA-X matching rule has no pattern results")
+            var anyPatternMatched = false
+            for (patternIndex in 0 until patterns.length()) {
+                val pattern = patterns.optJSONObject(patternIndex)
+                    ?: throw IOException("YARA-X scan result contains a malformed pattern")
+                val identifier = pattern.optString("identifier").removePrefix("$")
+                if (identifier.isBlank() || identifier !in compiled.rules[activeRuleIndex].stringIdentifiers) {
+                    throw IOException("YARA-X returned an unexpected string identifier")
+                }
+                val instances = pattern.optJSONArray("matches")
+                    ?: throw IOException("YARA-X pattern result has no matches array")
+                if (instances.length() > 0) {
+                    matchedPerRule[activeRuleIndex] += identifier
+                    anyPatternMatched = true
+                }
+            }
+            if (!anyPatternMatched) {
+                throw IOException("YARA-X returned a matching rule without any matched strings")
+            }
+        }
+    }
+
+    private fun readEntryForNative(source: ApkContentScanner.EntrySource, limit: Long): NativeEntry {
+        require(limit > 0L && limit <= Int.MAX_VALUE.toLong()) { "Invalid native YARA entry limit: $limit" }
+        val output = ByteArrayOutputStream(minOf(limit, 64L * 1024L).toInt())
+        val buffer = ByteArray(64 * 1024)
+        var copied = 0L
+        var truncated = false
+        source.open().use { input ->
+            while (copied < limit) {
+                val requested = minOf(buffer.size.toLong(), limit - copied).toInt()
+                val count = input.read(buffer, 0, requested)
+                if (count <= 0) break
+                output.write(buffer, 0, count)
+                copied += count
+            }
+            if (copied == limit && input.read() >= 0) truncated = true
+            if ((input as? ApkContentScanner.CappedInputStream)?.capBreached == true) truncated = true
+        }
+        return NativeEntry(output.toByteArray(), copied, truncated)
     }
 
     /** Bir tarama sonucundaki eslesen kalip kimliklerini kural/dizgi kumelerine isler. */

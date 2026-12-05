@@ -115,12 +115,13 @@ class YaraScannerTest {
     }
 
     @Test
-    fun approximateRulesAreFlaggedOnMatch() {
-        val rules = parser.parseSource(
+    fun unsupportedConditionDisablesRuleInsteadOfApproximatingIt() {
+        val parsed = parser.parseSource(
             "rule Loose { strings: ${'$'}a = \"needle\" condition: ${'$'}a and filesize > 10 }"
-        ).rules
-        val outcome = scanner.match(tempFile("needle here".encodeToByteArray()), rules)
-        assertEquals(1, outcome.matches.size)
-        assertTrue("kural yaklasik olarak isaretlenmeli", outcome.matches.single().approximate)
+        )
+        val outcome = scanner.match(tempFile("needle here".encodeToByteArray()), parsed.rules)
+        assertTrue(parsed.rules.isEmpty())
+        assertEquals(1, parsed.unparsableRules)
+        assertTrue(outcome.matches.isEmpty())
     }
 }

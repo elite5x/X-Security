@@ -23,10 +23,11 @@ See `org.xsecurity.scanner.definitions` in the app source.
 
 ## Quality gate (CI-enforced)
 
-`DefinitionsQualityTest` runs in the normal unit-test job and fails the build when:
+`DefinitionsQualityTest` and the Android YARA-X instrumentation suite run in CI and fail the build when:
 
-- any YARA rule is unparsable, uses unsupported string syntax (regex/xor/base64/
-  fullword) or has an approximated condition,
+- any YARA rule is unparsable, uses malformed string syntax, or has an unsupported
+  condition (the parser disables the whole rule and never substitutes `any of them`),
+- a bundled rule fails compilation by the pinned YARA-X engine,
 - any `.ndb` line is malformed or uses unsupported wildcard patterns,
 - any `.hsb` line is malformed (bad hex length, bad size field, empty name)
   or the hash database loads fewer than 30 signatures,
@@ -47,9 +48,10 @@ So a pull request that adds rules the engine cannot fully load **cannot pass CI*
 ## Content policy
 
 1. **No blind imports.** Upstream rule sets are *curation sources*, not
-   drop-ins. Most public YARA rules use `pe.`/`androguard.` modules, `filesize`,
-   `#`/`@`/`for ... of` conditions or regex strings — none of which this engine
-   supports. Imported rules must be rewritten into the supported subset and
+   drop-ins. The pinned YARA-X matcher supports regex/XOR/base64/fullword string
+   syntax, but the Kotlin condition evaluator intentionally accepts only its
+   documented subset; module-dependent, positional and loop conditions still
+   disable a rule. Imported rules must be rewritten into the supported subset and
    individually justified.
 2. **Provenance and licenses are recorded here.** When a rule or signature is
    derived from an upstream project, add a `SOURCES` entry below with the

@@ -98,9 +98,8 @@ class CommunityValidatorTest {
     }
 
     @Test
-    fun echapStyleConditionParsesNOfThem() {
-        // Yukari akis Echap kurallari "uint16(0) == 0x6564 and N of them" bicimindedir;
-        // motor bunu N-of-them olarak cozmelidir (any-of-them'e dusmemeli).
+    fun unsupportedConditionMixedWithOfConstructRejectsCommunitySource() {
+        // The parser must not discard `uint16(0) == ... and` and reinterpret only `2 of them`.
         val yar = """
             rule echap_style {
                 strings:
@@ -109,8 +108,14 @@ class CommunityValidatorTest {
                 condition:
                     uint16(0) == 0x6564 and 2 of them
             }
+            rule Good { strings: ${'$'}g = "valid" condition: any of them }
         """.trimIndent()
-        val validated = CommunityValidator.validate(yaraSource(), yar.toByteArray())
-        assertEquals(1, validated.yaraRules)
+        try {
+            CommunityValidator.validate(yaraSource(), yar.toByteArray())
+            throw AssertionError("partially supported community YARA must be rejected")
+        } catch (expected: SignatureDatabaseException) {
+            assertTrue(expected.message!!.contains("kismen destekleniyor"))
+            assertTrue(expected.message!!.contains("echap_style"))
+        }
     }
 }

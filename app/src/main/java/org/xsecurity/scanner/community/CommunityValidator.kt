@@ -70,6 +70,14 @@ object CommunityValidator {
                     "(${parsed.unparsableRules} ayristirilamayan, ${parsed.skippedRuleNames.size} atlanan)"
             )
         }
+        if (parsed.unparsableRules > 0 || parsed.unsupportedStrings > 0 || parsed.approximateConditions > 0) {
+            val examples = parsed.problems.take(3).joinToString(" / ")
+            throw SignatureDatabaseException(
+                "${source.label}: YARA kaynagi kismen destekleniyor; hatali kurallar sessizce kurulamaz " +
+                    "(${parsed.unparsableRules} devre disi, ${parsed.unsupportedStrings} desteklenmeyen string)" +
+                    if (examples.isBlank()) "" else " | $examples"
+            )
+        }
         if (parsed.rules.size > source.maxEntries) {
             throw SignatureDatabaseException(
                 "${source.label}: kural sayisi tavani asiyo " +
