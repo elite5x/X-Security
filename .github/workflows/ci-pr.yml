@@ -85,12 +85,16 @@ jobs:
           ./gradlew --no-daemon :app:testDebugUnitTest --stacktrace >"$log_file" 2>&1
           gradle_status=$?
           if [ "$gradle_status" -ne 0 ]; then
-            echo "::group::Gradle unit-test failure details (last 30 lines)"
+            echo "::group::Gradle unit-test failure summary"
+            diagnostics="$RUNNER_TEMP/unit-test-diagnostics.log"
+            grep -E '^(FAILURE:|\\* What went wrong:|Execution failed for task|e: |Could not |Caused by:|\\* Exception is:)' "$log_file" \
+              | tail -n 40 > "$diagnostics" || true
+            if [ ! -s "$diagnostics" ]; then tail -n 30 "$log_file" > "$diagnostics"; fi
             while IFS= read -r line; do
               line=${line//'%'/'%25'}
               line=${line//$'\r'/'%0D'}
               printf '::error::%s\n' "$line"
-            done < <(tail -n 30 "$log_file")
+            done < "$diagnostics"
             echo "::endgroup::"
           fi
           exit "$gradle_status"
