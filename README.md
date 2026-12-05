@@ -17,6 +17,10 @@ system installer. The same signed channel also delivers **signature database
 
 - **On-device scanning** — YARA + ClamAV `.ndb` + `.hsb` layers over APK/ZIP
   content, installed-app scan, install-time shield and download watch.
+- **Optional GökX AutoEncoder diagnostic** — the bundled 96-input ONNX model runs
+  locally on supported APK scans when enabled in Settings. It currently reports an
+  uncalibrated raw reconstruction error only; it does not change threat verdicts or
+  trigger actions. See [GökX integration](docs/GOKX_INTEGRATION.md).
 - **Behavioral monitor status** — dashboard card showing the AppOps behavior
   service, the overlay/accessibility monitor (with a shortcut to system
   settings) and the last-24-hours alert count.
@@ -43,13 +47,15 @@ system installer. The same signed channel also delivers **signature database
 
 | Layer | Supported today | Not supported (counted and reported, never silently dropped) |
 | --- | --- | --- |
-| YARA | `rule` / `private rule` / `global rule`, tags, `meta:` (`description`), text strings with `ascii`, `wide`, `nocase`, hex strings with `??`/`A?` nibble wildcards, `condition:` subset: `any/all/none of them`, `N of them`, `any/all/none of ($a, $b*)`, `$a and $b`, `$a or $b`, `not $a` | regex strings (`/.../`), `xor()`, `base64/base64wide`, `fullword`, string arrays, and the full YARA grammar (`for`, `at`, `uint16()`, modifiers on hex strings). Unparsable conditions fall back to `any of them` and are flagged as *approximated*. |
+| YARA | `rule` / `private rule` / `global rule`, tags, `meta:` (`description`), text strings with `ascii`, `wide`, `nocase`, `fullword`, `xor()`, `base64/base64wide`, regex strings (`/.../`), hex strings with `??`/`A?` nibble wildcards, and `condition:` subset: `any/all/none of them`, `N of them`, `any/all/none of ($a, $b*)`, `$a and $b`, `$a or $b`, `not $a`. Regex and the advanced string modifiers are matched by the pinned YARA-X JNI engine. | String arrays and condition grammar outside the listed subset (`for`, `at`, `filesize`, `uint16()`, modules, positional/count operators, mixed expressions, etc.). A malformed/unsupported string declaration or condition disables the whole affected rule and is reported; conditions are never weakened to `any of them`. |
 | ClamAV `.ndb` | `Name:TargetType:Offset:Hex[:MinSize,MaxSize]`, `??`/`A?`/`?B` nibble wildcards, numeric offsets (`n`, `n,len`) enforced as real position constraints | variable-length `*` wildcards, `|n-m|` jumps, `(a|b)` alternatives, symbolic offsets (`e`, `x`, `le`, `be`, `"str"#n` — matched anywhere and counted), `TargetType` filtering (all signatures are searched file-wide, counted as possible false positives) |
-| Scanning | whole-file streaming in 64 KiB chunks with an overlap window so patterns that cross a chunk boundary are found; first-byte bucketing; content hashed with SHA-256 for dedup; **APK/ZIP entry scanning** — deflated entries (`classes.dex`, `AndroidManifest.xml`, `assets/`, …) are decompressed within a fixed budget (64 MiB total, 32 MiB per entry, 384 entries) and scanned with the same pattern set, so in-dex evidence like `com/metasploit/...` is not lost to compression | `condition` features above; a hard `maxBytesToScan` guard (512 MiB default) that reports truncation instead of silently under-scanning; entries beyond the ZIP content budget are skipped with a warning |
+| Scanning | Kotlin pattern layers stream in 64 KiB chunks with overlap and first-byte bucketing; native YARA-X uses the same hard byte ceiling and caps reported matches; content is hashed with SHA-256 for dedup; **APK/ZIP entry scanning** — deflated entries (`classes.dex`, `AndroidManifest.xml`, `assets/`, …) are decompressed within a fixed budget (64 MiB total, 32 MiB per entry, 384 entries) and scanned separately, then supported YARA string IDs are combined for the limited condition evaluator | A hard `maxBytesToScan` guard (512 MiB default) reports truncation instead of silently under-scanning; entries beyond the ZIP content budget are skipped with a warning |
 
-**This is a pattern scanner, not a libyara/libclamav binding.** It cannot be your only
-protection, and an "engine unavailable" result is reported as a failure — never as
-"clean".
+YARA regex/XOR/base64/fullword strings are handled by the pinned YARA-X Android JNI engine. Rules containing any native-only string declaration have all their strings matched natively so the original string IDs can feed the existing condition evaluator; simple-only YARA rules and ClamAV `.ndb`/`.hsb` remain on the Kotlin matchers. ClamAV support is a documented subset, not a libclamav binding. This cannot be your only protection, and an unavailable native YARA engine disables its dependent rules and makes the scan partial — never silently clean.
+
+### Native YARA-X build
+
+`third_party/yarax_android` is pinned as a Git submodule, with its YARA-X source and patch submodules pinned recursively. Clone with `git clone --recurse-submodules` (or run `git submodule update --init --recursive` after checkout). Building the Android app requires JDK 17, Android SDK 35, NDK `27.2.12479018`, Rust `1.93.0`, and `cargo-ndk` 3.5.4; both CI workflows install these pinned build prerequisites. The Gradle build applies the wrapper's pinned DEX patch series and a small tracked JNI patch that exposes YARA-X's `max_scan_size`, retaining the app's 512 MiB native scan limit; both are idempotent and applied before compilation without resetting the submodule checkout.
 
 ## Structure
 
@@ -62,8 +68,9 @@ app/src/main/java/org/xsecurity/scanner/
   data/ScanController.kt          stages the picked file, enqueues WorkManager work
   data/ScanStore.kt               in-process state + persisted last result (JSON in prefs)
   data/ScanNotifications.kt       progress/result notification
-  engine/ApkScannerEngine.kt      orchestrates both layers, produces ScanResult
+  engine/ApkScannerEngine.kt      orchestrates signature layers, produces ScanResult
   engine/ScanEngines.kt           fingerprint-aware engine cache (invalidates on change)
+  gokx/                           optional, local ONNX AutoEncoder diagnostic (not a verdict)
   yara/                           YaraRuleParser, YaraCondition, YaraScanner
   clamav/                         ClamAvDatabaseParser, ClamAvScanner
   matcher/                        BytePattern, BytePatternMatcher, HexPatternCodec (shared)
@@ -73,7 +80,11 @@ app/src/main/java/org/xsecurity/scanner/
   worker/OtaDownloadWorker.kt     resumable, verified APK download (WorkManager + backoff)
   worker/DefinitionsUpdateWorker.kt  daily/one-shot definitions check + verified install
 app/src/main/assets/signatures/   curated .yar + .ndb + .hsb (mirrors definitions/), used at first launch
+app/src/main/assets/models/       hash-pinned GökX INT8 ONNX model (optional diagnostic)
+app/src/androidTest/java/...      device-side YARA-X and ONNX smoke/integration tests
 definitions/                      curated signature package + versioning + content policy
+third_party/yarax_android/        pinned JNI Android library submodule (BSD-3-Clause)
+third_party/patches/              tracked JNI max_scan_size and Cargo-input patches
 app/src/test/java/...             JVM unit tests for the parser/matcher/engine
 ```
 
@@ -105,9 +116,10 @@ Security model (deliberately different from the RSA channel, stated in the UI):
 the source registry is **baked into the APK** (URLs can only change via the
 signed channel), all downloads go through the HTTPS host allowlist
 (`UrlPolicy`), payloads are size-capped, and **nothing installs without passing
-the engine's own parsers** — CSV→`.hsb` output is re-parsed, YARA files are
-probe-parsed and rejected if zero rules survive. Curated/OTA signatures always
-win over community duplicates. Sources requiring personal API keys
+the engine's own parsers** — CSV→`.hsb` output is re-parsed, and YARA files are
+rejected if no rules survive or any parser-level rule is malformed/unsupported.
+Native YARA-X compilation failures disable the affected rule and make scans partial.
+Curated/OTA signatures always win over community duplicates. Sources requiring personal API keys
 (MalwareBazaar/ThreatFox since the abuse.ch Auth-Key requirement) are
 deliberately excluded; ClamAV's official `.cvd` container is not
 redistributable and HypatiaDatabases' Guava-serialized bloom blobs are not
@@ -218,6 +230,13 @@ deliberately conservative:
   any update failure: a rejected/failed update simply leaves the working version in
   place (the OS installer itself guarantees atomic, same-key, no-downgrade installs).
 
+The current **app-APK feed** is one signed `update.json` and one APK artifact (the
+definitions channel has its own signed feed). The APK client gates it by `versionCode`
+and `minSdk`; it does not yet select APKs by device codename/model, ABI, region/carrier,
+or rollout cohort. The version table in `SECURITY.md` is a vulnerability-support policy,
+not an OTA compatibility matrix. An app OTA also cannot update Android firmware or
+bypass Android's package-installer confirmation.
+
 Operator key/sign tooling and the manifest format are documented in
 [`tools/ota/README.md`](tools/ota/README.md). The endpoint URL, verification key and
 host list are supplied at build time via `xsecOtaManifestUrl` /
@@ -245,9 +264,7 @@ asset/`definitions/` drift fail the build. Content policy, versioning
 
 ## Building
 
-Requires JDK 17 and an Android SDK with `platforms;android-35` and `build-tools;34.0.0`.
-`local.properties` is machine-local and ignored by git — set `sdk.dir` yourself or export
-`ANDROID_HOME`.
+Requires JDK 17, Android SDK 35/build-tools 34.0.0, NDK `27.2.12479018`, Rust `1.93.0`, and `cargo-ndk` 3.5.4. Initialize all Git submodules recursively; Gradle then applies the pinned YARA-X DEX patches and tracked wrapper patches before compilation. `local.properties` is machine-local and ignored by git — set `sdk.dir` yourself or export `ANDROID_HOME`.
 
 ```bash
 ./gradlew :app:assembleDebug          # debug APK
@@ -274,9 +291,10 @@ adds no real security here, and an unverified optimizer could change scan behavi
 
 Two pipelines, split by trust level (v23 supply-chain hardening):
 
-- **`.github/workflows/ci-pr.yml`** — pull-request checks: JVM unit tests +
-  Android Lint only. Reads **no secrets** and publishes nothing, so untrusted
-  PR code (Gradle included) has nothing to exfiltrate.
+- **`.github/workflows/ci-pr.yml`** — pull-request checks: JVM unit tests,
+  native YARA-X Android build, YARA-X modifier/ZIP instrumentation tests on an
+  Android 35 emulator, and Android Lint. Reads **no secrets** and publishes
+  nothing, so untrusted PR code (Gradle included) has nothing to exfiltrate.
 - **`.github/workflows/android-release-apk.yml`** — the release line, triggered
   by pushes to `main` plus **manual** `workflow_dispatch`. Its `build` job runs
   tests + lint, computes the next version, asserts all six release secrets are

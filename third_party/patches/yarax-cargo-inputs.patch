@@ -1,0 +1,11 @@
+diff --git a/build.gradle.kts b/build.gradle.kts
+index 6823ff2..a3adc0e 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -42,2 +42,6 @@ val cargoNdkBuild by tasks.registering(Exec::class) {
+         fileTree("${projectDir}/src") { include("**/*.rs") },
++        fileTree("${projectDir}/yarax_patches/patches") { include("**/*.patch") },
++        fileTree("${projectDir}/yarax_patches/yara-x") {
++            include("**/*.rs", "**/*.proto", "**/Cargo.toml", "**/Cargo.lock")
++        },
+         file("${projectDir}/Cargo.toml"),

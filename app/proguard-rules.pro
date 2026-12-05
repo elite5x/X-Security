@@ -21,6 +21,10 @@
 -keepclassmembers class org.xsecurity.scanner.clamav.** { *; }
 -keepclassmembers class org.xsecurity.scanner.engine.** { *; }
 
+# ONNX Runtime's JNI resolves Java API classes by name. R8 is currently disabled,
+# but keep the runtime intact if release shrinking is enabled later.
+-keep class ai.onnxruntime.** { *; }
+
 # Coroutines
 -dontwarn kotlinx.coroutines.**
 -dontwarn org.jetbrains.annotations.**

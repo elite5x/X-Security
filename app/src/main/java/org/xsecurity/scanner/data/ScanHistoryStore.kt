@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import org.xsecurity.scanner.engine.GokXAssessment
 import org.xsecurity.scanner.engine.ThreatClassification
 import org.xsecurity.scanner.engine.ThreatMatch
 import java.io.File
@@ -61,7 +62,9 @@ data class ScanHistoryEntry(
      * ALI-18 EK-2: icerigin tamami taranamadi (truncation / atlanan girdi).
      * Eski kayitlarda yoktur -> `false` (onceki davranis korunur).
      */
-    val partialScan: Boolean = false
+    val partialScan: Boolean = false,
+    /** Local model diagnostic only; no feature vector or APK content is persisted. */
+    val gokxAssessment: GokXAssessment? = null
 ) {
     val isThreats: Boolean get() = status == "THREATS_FOUND"
     val hasPackerOnlyIndicators: Boolean get() =
@@ -212,6 +215,7 @@ object ScanHistoryStore {
             entry.warnings.take(MAX_WARNINGS).forEach { warnings.put(it) }
             item.put("warnings", warnings)
             item.put("partial", entry.partialScan)
+            entry.gokxAssessment?.let { item.put("gokx", GokXAssessmentCodec.encode(it)) }
 
             array.put(item)
         }
@@ -280,7 +284,8 @@ object ScanHistoryStore {
                 flaggedApps = flaggedApps,
                 engineCounters = counters,
                 warnings = warnings,
-                partialScan = item.optBoolean("partial", false)
+                partialScan = item.optBoolean("partial", false),
+                gokxAssessment = GokXAssessmentCodec.decode(item.optJSONObject("gokx"))
             )
         }
         return out

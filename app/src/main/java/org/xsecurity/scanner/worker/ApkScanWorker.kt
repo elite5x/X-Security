@@ -20,6 +20,7 @@ import org.xsecurity.scanner.data.SignatureStore
 import org.xsecurity.scanner.engine.ApkScannerEngine
 import org.xsecurity.scanner.engine.ScanEngines
 import org.xsecurity.scanner.engine.ScanResult
+import org.xsecurity.scanner.gokx.GokXScanAnalyzer
 import java.io.File
 
 /**
@@ -104,7 +105,7 @@ class ApkScanWorker(
             if (!ApkScannerEngine.isUnderDir(staged, context.filesDir)) context.cacheDir else null
         var lastNotifiedPercent = -1
         val result = try {
-            engine.scan(staged, snapshotDir = snapshotDir) { fraction ->
+            val signatureResult = engine.scan(staged, snapshotDir = snapshotDir) { fraction ->
                 ScanStore.setProgress(fraction)
                 val percent = (fraction * 100f).toInt()
                 if (percent - lastNotifiedPercent >= PROGRESS_NOTIFY_STEP || percent >= 100) {
@@ -112,6 +113,7 @@ class ApkScanWorker(
                     ScanNotifications.showProgress(context, displayName, fraction)
                 }
             }
+            GokXScanAnalyzer.assess(context, staged, signatureResult)
         } catch (cancelled: CancellationException) {
             ScanNotifications.cancel(context)
             ScanStore.reset()
@@ -249,7 +251,8 @@ class ApkScanWorker(
             threats = ScanHistoryStore.threatsOf(result.threats),
             engineCounters = ScanHistoryStore.counters(engineInfo),
             warnings = result.engineWarnings + (result.errorMessage?.let { listOf(it) } ?: emptyList()),
-            partialScan = result.partialScan
+            partialScan = result.partialScan,
+            gokxAssessment = result.gokxAssessment
         )
         runCatching { ScanHistoryStore.record(context, entry) }
     }

@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.xsecurity.scanner.engine.GokXAssessment
 import org.xsecurity.scanner.engine.ScanResult
 import org.xsecurity.scanner.engine.ScanStatus
 import org.xsecurity.scanner.engine.ThreatMatch
@@ -21,7 +22,13 @@ class ScanStoreCodecTest {
             durationMillis = 34_853L,
             engineWarnings = listOf("one app could not be scanned"),
             errorMessage = "one app could not be scanned",
-            partialScan = true
+            partialScan = true,
+            gokxAssessment = GokXAssessment(
+                status = GokXAssessment.Status.UNCALIBRATED,
+                rawMse = 0.0123f,
+                observedFeatureCount = 29,
+                evaluatedApkCount = 1
+            )
         )
 
         val decoded = requireNotNull(ScanStore.decode(ScanStore.encode(result)))

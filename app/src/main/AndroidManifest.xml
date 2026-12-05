@@ -64,6 +64,13 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.XSecurity">
 
+        <!-- Remove the dependency's optional telemetry provider from the merged
+             manifest. MissingClass is ignored only for this merge-removal marker. -->
+        <provider
+            android:name="ai.onnxruntime.TelemetryInitializer"
+            tools:node="remove"
+            tools:ignore="MissingClass" />
+
         <!-- onceki surumde bu Activity sinifi hic yoktu: acilis ActivityNotFoundException ile cokuyordu -->
         <activity
             android:name="org.xsecurity.scanner.ui.MainActivity"

@@ -1,0 +1,14 @@
+GökX AutoEncoder model provenance notice
+
+Bundled file: models/gokx_autoencoder_int8.onnx
+SHA-256: 6be67ecdd73d5985aaf1245e5d60db3edb58f3324ec9cdd34d1d10fb55f6fb5c
+
+The maintainer states that GökX is a first-party model built for X-Security by a new
+Arena.ai session and owned by Arena.ai. This is maintainer-supplied provenance; ownership
+has not been independently audited in this workspace.
+
+No separate model-specific license or downstream distribution terms accompanied the
+artifact. This notice records provenance only; it does not assign a license. Before a
+public release, state the model's license/redistribution terms explicitly and retain this
+notice. Model copyright, code/dependency licenses, and GökX branding/trademark rights are
+separate questions; no zero-risk legal conclusion is made here.

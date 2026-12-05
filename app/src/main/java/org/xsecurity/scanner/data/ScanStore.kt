@@ -189,6 +189,7 @@ object ScanStore {
         root.put("durationMillis", result.durationMillis)
         root.put("errorMessage", result.errorMessage ?: "")
         root.put("partialScan", result.partialScan)
+        result.gokxAssessment?.let { root.put("gokx", GokXAssessmentCodec.encode(it)) }
         val warnings = JSONArray()
         result.engineWarnings.forEach { warnings.put(it) }
         root.put("warnings", warnings)
@@ -234,7 +235,8 @@ object ScanStore {
             durationMillis = root.optLong("durationMillis"),
             engineWarnings = warnings,
             errorMessage = root.optString("errorMessage").ifEmpty { null },
-            partialScan = root.optBoolean("partialScan", false)
+            partialScan = root.optBoolean("partialScan", false),
+            gokxAssessment = GokXAssessmentCodec.decode(root.optJSONObject("gokx"))
         )
     }
 

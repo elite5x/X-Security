@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.xsecurity.scanner.engine.GokXAssessment
 import org.xsecurity.scanner.engine.ScanResult
 import org.xsecurity.scanner.engine.ScanStatus
 import org.xsecurity.scanner.engine.ThreatMatch
@@ -94,6 +95,35 @@ class DeviceScanSummaryTest {
         assertEquals(1, DeviceScanSummary.failedCount(entries))
         assertEquals(1, DeviceScanSummary.incompleteCount(entries))
         assertEquals(1, DeviceScanSummary.cleanCount(entries))
+    }
+
+    @Test
+    fun aggregatesGokXDiagnosticsWithoutTurningThemIntoFindings() {
+        val results = listOf(
+            clean("/a/base.apk").copy(
+                gokxAssessment = GokXAssessment(
+                    status = GokXAssessment.Status.UNCALIBRATED,
+                    rawMse = 0.01f,
+                    observedFeatureCount = 24,
+                    evaluatedApkCount = 1
+                )
+            ),
+            clean("/a/split.apk").copy(
+                gokxAssessment = GokXAssessment(
+                    status = GokXAssessment.Status.UNCALIBRATED,
+                    rawMse = 0.03f,
+                    observedFeatureCount = 48,
+                    evaluatedApkCount = 1
+                )
+            )
+        )
+        val entry = DeviceScanSummary.mergeEntry(app, results)
+        val summary = DeviceScanSummary.toScanResult(listOf(entry), 10L, "Installed apps")
+
+        assertEquals(ScanStatus.CLEAN, entry.status)
+        assertTrue(entry.threats.isEmpty())
+        assertEquals(0.02f, summary.gokxAssessment?.rawMse!!, 0.000001f)
+        assertFalse(summary.isInfected)
     }
 
     @Test

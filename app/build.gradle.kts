@@ -168,6 +168,10 @@ afterEvaluate {
 }
 
 dependencies {
+    implementation(project(":yarax_android"))
+    // Optional CPU ONNX Runtime. Keep this version pinned until its Android AAR's
+    // minSdk, merged manifest, and device behavior have been verified in CI.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.work:work-runtime-ktx:2.9.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.3")
@@ -194,4 +198,6 @@ dependencies {
     // Saf JVM birim testlerinde org.json (Android'de platform ile gelir) kullanabilmek icin.
     testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
+    androidTestImplementation("androidx.test:core:1.5.0")
+    androidTestImplementation("androidx.test:runner:1.5.2")
 }

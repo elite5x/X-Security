@@ -576,4 +576,49 @@
          Bu metin tarama sonuç ekranlarındaki tüm Kaldır/Karantina düğmelerinin yerini alır. -->
     <string name="scan_result_system_package_notice">Sistem uygulaması — işlem yok</string>
     <string name="scan_result_system_package_detail">Sistem veya güncellenmiş sistem uygulamaları için işlem yok: kaldırma ve karantina uygulanmaz; böyle bir paket yalnızca incelenmek üzere işaretlenir.</string>
+
+    <!-- Yerel sensör olay günlüğü ve güvenilir EDR paketleri. -->
+    <string name="history_tab_security">Güvenlik</string>
+    <string name="security_event_scope_note">Kamera/mikrofon dinleyicisi Android 11+ gerektirir. Yalnızca sensör üst verileri (paket, zaman, uygulama/ekran durumu) saklanır; medya veya ekran metni saklanmaz. Android yalnızca uygulamaya ait UID bilgisini gösterebilir; güvenilir paketler hariç tutulur. Bu, cihaz genelini izleme değildir.</string>
+    <string name="security_event_retention">Olaylar bu cihazda en fazla %1$d gün saklanır (UTC günü başına en fazla 1.000 olay).</string>
+    <string name="security_event_filter_all">Tümü (%1$d)</string>
+    <string name="security_event_filter_alerts">Uyarılar (%1$d)</string>
+    <string name="security_event_empty">Henüz sensör erişim olayı kaydedilmedi. Dinleyici yalnızca Her zaman açık koruma etkinken ve Android olayları X-Security uygulamasına gösterdiğinde çalışır.</string>
+    <string name="security_event_no_alerts">Saklanan geçmişte şüpheli sensör erişimi yok.</string>
+    <string name="security_event_access_title">%1$s erişimi</string>
+    <string name="security_event_observed">Gözlendi</string>
+    <string name="security_event_suspicious">İncelenmeli</string>
+    <string name="security_event_camera">Kamera</string>
+    <string name="security_event_microphone">Mikrofon</string>
+    <string name="security_event_foreground">uygulama ön planda</string>
+    <string name="security_event_background">uygulama arka planda</string>
+    <string name="security_event_process_unknown">uygulama durumu bilinmiyor</string>
+    <string name="security_event_screen_on">ekran etkileşimde</string>
+    <string name="security_event_screen_off">ekran kapalı</string>
+    <string name="security_event_details">%1$s · %2$s · %3$s</string>
+    <string name="security_event_clear">Güvenlik olaylarını temizle</string>
+    <string name="security_event_clear_title">Güvenlik olayları temizlensin mi?</string>
+    <string name="security_event_clear_body">Bu cihazda yerel olarak kaydedilen %1$d sensör olayı silinecek.</string>
+    <string name="security_event_clear_confirm">Olayları temizle</string>
+    <string name="edr_trusted_packages_title">Güvenilir EDR paketleri</string>
+    <string name="edr_trusted_packages_hint">Yerleşik Android, başlatıcı ve X-Security paketleri EDR işlemlerinden önce yok sayılır. Ek paket kimliklerini buraya ekleyin; özel liste yalnızca bu cihazda saklanır. Güvendiğiniz uygulamaları ekleyin; bu uygulamaların EDR olayları bastırılır.</string>
+    <string name="edr_trusted_packages_input">Android paket adı</string>
+    <string name="edr_trusted_packages_add">Güvenilir paket ekle</string>
+    <string name="edr_trusted_packages_invalid">Geçerli, yerleşik olmayan ve listede bulunmayan bir paket kimliği girin.</string>
+    <string name="edr_trusted_packages_empty">Özel güvenilir paket yok.</string>
+    <string name="edr_trusted_packages_remove">Kaldır</string>
+
+    <!-- GökX yerel AutoEncoder tanısı: öneri niteliğinde, tehdit hükmüne dahil değil. -->
+    <string name="gokx_settings_title">GökX AutoEncoder tanısı</string>
+    <string name="gokx_settings_hint">Deneysel ve yereldir. Ek izin, ağ isteği veya gizli izleme yoktur. Model şimdilik yalnızca ham yeniden kurma hatası üretir; Android özellik eşlemesi ve tehdit eşikleri kalibre edilmediğinden bulguları, AutoPilot kararlarını veya karantina eylemlerini değiştiremez.</string>
+    <string name="gokx_settings_toggle">APK taramalarında GökX’i çalıştır</string>
+    <string name="gokx_settings_toggle_desc">Açıldığında dosya/cihaz taramalarından sonra ve mevcut koruma açıksa kurulum taramasında çalışır. Varsayılan olarak kapalıdır.</string>
+    <string name="gokx_title">GökX model tanısı</string>
+    <string name="gokx_mse">Ham yeniden kurma hatası: %1$s</string>
+    <string name="gokx_coverage">Gözlenen giriş boyutları: %1$d / %2$d</string>
+    <string name="gokx_apk_counts">İncelenen APK girdisi: %1$d · atlanan: %2$d</string>
+    <string name="gokx_not_a_verdict">Yalnızca tanıdır; olasılık veya kötü amaçlı yazılım hükmü değildir. Özellik eşlemesi ve eşik doğrulanmadı; bu sonuç tarama bulgularını değiştirmez ve işlem başlatmaz.</string>
+    <string name="gokx_unavailable">GökX çıkarımı kullanılamadı. İmza taramasının sonucu değişmedi.</string>
+    <string name="gokx_unsupported">Hedef desteklenen bir APK olarak doğrulanamadığı için GökX çalışmadı.</string>
+    <string name="gokx_incomplete">İmza taraması tamamlanmadığı için GökX atlandı.</string>
 </resources>

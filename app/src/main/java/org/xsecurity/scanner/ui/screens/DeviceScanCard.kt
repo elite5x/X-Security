@@ -277,6 +277,7 @@ private fun FindingAppRow(entry: AppScanEntry, onUninstall: (String) -> Unit) {
                 }
             }
         }
+        entry.gokxAssessment?.let { GokXDiagnosticContent(it) }
         if (safelistedSystem) {
             // "Sistem uygulaması — işlem yok": never Remove, never quarantine.
             Text(

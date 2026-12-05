@@ -14,7 +14,8 @@ import java.io.File
  *  - hex (`{ ... }`) ve regex (`/ ... /`) string iceren kurallar,
  *  - `\xNN` kacis iceren stringler
  *  ya tamamen kayboluyor ya da bozuk kalip uretiyordu. Artik karakter duzeyinde,
- *  string/regex/yorum ayriminda bir gezginle parse ediliyor; cozumlenemeyen her sey
+ *  string/regex/yorum ayriminda bir gezginle parse ediliyor; regex/XOR/base64/fullword
+ *  bildirimleri YARA-X'in native matcher'ina aktariliyor. Cozumlenemeyen her sey
  *  sayacla raporlaniyor (sessiz eleme yok).
  */
 class YaraRuleParser(
@@ -154,22 +155,53 @@ class YaraRuleParser(
 
         val stringsOutcome = stringsSection?.let { parseStringsSection(it) }
             ?: StringsOutcome(emptyList(), 0)
+        if (stringsSection == null) {
+            return RuleOutcome.Failed(name, "strings: section is missing")
+        }
+        if (stringsOutcome.unsupported > 0) {
+            // A partially parsed rule can change YARA semantics. Reject the whole rule rather
+            // than scanning a weaker subset of its declared strings.
+            return RuleOutcome.Failed(
+                name,
+                "strings: ${stringsOutcome.unsupported} unsupported or malformed declaration(s); rule disabled" +
+                    stringsOutcome.problems.take(3).takeIf { it.isNotEmpty() }
+                        ?.joinToString(prefix = " (", postfix = ")", separator = "; ").orEmpty(),
+                stringsOutcome.unsupported
+            )
+        }
         if (stringsOutcome.strings.isEmpty()) {
-            val reason = if (stringsSection == null) {
-                "strings: bolumu yok"
-            } else {
-                "kuralda desteklenen string kalmadi (regex/xor/base64/fullword veya parse hatasi)"
-            }
-            return RuleOutcome.Failed(name, reason, stringsOutcome.unsupported)
+            return RuleOutcome.Failed(name, "strings: no supported string declarations")
+        }
+        val duplicateIdentifiers = stringsOutcome.strings.groupingBy { it.identifier }
+            .eachCount().filterValues { it > 1 }.keys
+        if (duplicateIdentifiers.isNotEmpty()) {
+            return RuleOutcome.Failed(
+                name,
+                "strings: duplicate identifier(s): ${duplicateIdentifiers.take(3).joinToString(", ")}"
+            )
         }
 
         val condition = parseCondition(conditionSection ?: "")
+        val parsedCondition = condition.condition
+            ?: return RuleOutcome.Failed(
+                name,
+                "condition: ${condition.error ?: "unsupported syntax"}; rule disabled"
+            )
+        val declaredIdentifiers = stringsOutcome.strings.map { it.identifier }.toSet()
+        val unknownIdentifiers = undefinedConditionIdentifiers(parsedCondition, declaredIdentifiers)
+        if (unknownIdentifiers.isNotEmpty()) {
+            return RuleOutcome.Failed(
+                name,
+                "condition: references undefined string identifier(s): ${unknownIdentifiers.take(3).joinToString(", ")}"
+            )
+        }
         val rule = YaraRule(
             name = name,
             strings = stringsOutcome.strings,
-            condition = condition.condition,
-            approximateCondition = condition.approximate,
-            description = description
+            condition = parsedCondition,
+            approximateCondition = false,
+            description = description,
+            nativeStringSection = stringsOutcome.nativeStringSection
         )
         return RuleOutcome.Ok(rule, stringsOutcome.unsupported)
     }
@@ -178,13 +210,17 @@ class YaraRuleParser(
 
     internal class StringsOutcome(
         val strings: List<YaraString>,
-        val unsupported: Int
+        val unsupported: Int,
+        val nativeStringSection: String? = null,
+        val problems: List<String> = emptyList()
     )
 
     internal fun parseStringsSection(section: String): StringsOutcome {
         val c = Cursor(section)
         val out = ArrayList<YaraString>()
+        val problems = ArrayList<String>()
         var unsupported = 0
+        var requiresNative = false
 
         while (!c.atEnd) {
             c.skipWhitespace()
@@ -202,6 +238,7 @@ class YaraRuleParser(
             val identifier = c.readWord()
             if (identifier.isEmpty()) {
                 unsupported++
+                problems += "missing string identifier"
                 c.skipToLineEnd()
                 continue
             }
@@ -210,11 +247,13 @@ class YaraRuleParser(
             if (afterName == '[' || afterName == '*') {
                 // string dizileri: `$a[1] = "x"` / `$a* = { 41 }`
                 unsupported++
+                problems += "string arrays are unsupported"
                 c.skipToLineEnd()
                 continue
             }
             if (afterName != '=') {
                 unsupported++
+                problems += "malformed string declaration"
                 c.skipToLineEnd()
                 continue
             }
@@ -226,14 +265,17 @@ class YaraRuleParser(
                     val bytes = c.readQuotedBytes()
                     if (bytes == null) {
                         unsupported++
+                        problems += "malformed text string"
                         c.skipToLineEnd()
                         continue
                     }
                     val mods = c.readModifiers()
                     if (mods.unsupportedName != null) {
                         unsupported++
+                        problems += mods.unsupportedName
                         continue
                     }
+                    requiresNative = requiresNative || mods.requiresNative
                     out += YaraString(
                         identifier = identifier,
                         bytes = bytes,
@@ -249,22 +291,27 @@ class YaraRuleParser(
                     val hex = c.readUntilMatchingBrace()
                     if (hex == null) {
                         unsupported++
+                        problems += "malformed hex string (missing closing brace)"
                         continue
                     }
                     if (HexPatternCodec.looksUnsupported(hex)) {
                         unsupported++
+                        problems += "unsupported hex string syntax"
                         continue
                     }
                     val decoded = HexPatternCodec.decode(hex)
                     if (decoded == null) {
                         unsupported++
+                        problems += "malformed hex string"
                         continue
                     }
                     val mods = c.readModifiers()
                     if (mods.unsupportedName != null) {
                         unsupported++
+                        problems += mods.unsupportedName
                         continue
                     }
+                    requiresNative = requiresNative || mods.requiresNative
                     out += YaraString(
                         identifier = identifier,
                         bytes = decoded.bytes,
@@ -273,8 +320,21 @@ class YaraRuleParser(
                     )
                 }
                 '/' -> {
-                    unsupported++
-                    c.skipRegexLiteral()
+                    if (!c.skipRegexLiteral()) {
+                        unsupported++
+                        problems += "malformed regex string (missing closing delimiter)"
+                        continue
+                    }
+                    val mods = c.readModifiers()
+                    if (mods.unsupportedName != null) {
+                        unsupported++
+                        problems += mods.unsupportedName
+                        continue
+                    }
+                    // Regex declarations and their modifiers are preserved verbatim and
+                    // compiled/scanned by YARA-X; the Kotlin matcher cannot approximate them.
+                    requiresNative = true
+                    out += YaraString(identifier = identifier, bytes = byteArrayOf(), isText = true)
                 }
                 else -> {
                     unsupported++
@@ -282,42 +342,43 @@ class YaraRuleParser(
                 }
             }
         }
-        return StringsOutcome(out, unsupported)
+        return StringsOutcome(
+            strings = out,
+            unsupported = unsupported,
+            nativeStringSection = section.takeIf { requiresNative },
+            problems = problems
+        )
     }
 
     // --- condition: bolumu -------------------------------------------------
 
-    internal class ConditionOutcome(val condition: YaraCondition, val approximate: Boolean)
+    internal class ConditionOutcome(val condition: YaraCondition?, val error: String?)
 
     internal fun parseCondition(section: String): ConditionOutcome {
         val tokens = tokenize(section)
-        if (tokens.isEmpty()) return ConditionOutcome(YaraCondition.Never, false)
+        if (tokens.isEmpty()) return unsupportedCondition(tokens)
 
         val ofIndex = tokens.indexOfFirst { it.equals("of", ignoreCase = true) }
         if (ofIndex > 0) {
+            // `of` constructs are accepted only as the complete condition. Never discard
+            // a prefix such as `uint16(0) == ... and` and reinterpret the remaining suffix.
+            if (ofIndex != 1) return unsupportedCondition(tokens)
             val quantifier = tokens[ofIndex - 1]
             val tail = tokens.subList(ofIndex + 1, tokens.size)
             val isThem = tail.size == 1 && tail[0].equals("them", ignoreCase = true)
             if (isThem) {
-                return when {
-                    quantifier.equals("any", ignoreCase = true) -> ConditionOutcome(YaraCondition.AnyOfThem, false)
-                    quantifier.equals("all", ignoreCase = true) -> ConditionOutcome(YaraCondition.AllOfThem, false)
-                    quantifier.equals("none", ignoreCase = true) -> ConditionOutcome(YaraCondition.NoneOfThem, false)
-                    else -> {
-                        val n = quantifier.toIntOrNull()
-                        if (n != null && n >= 0) {
-                            ConditionOutcome(YaraCondition.CountOfThem(n), false)
-                        } else {
-                            approximateFallback()
-                        }
-                    }
+                val condition = when {
+                    quantifier.equals("any", ignoreCase = true) -> YaraCondition.AnyOfThem
+                    quantifier.equals("all", ignoreCase = true) -> YaraCondition.AllOfThem
+                    quantifier.equals("none", ignoreCase = true) -> YaraCondition.NoneOfThem
+                    else -> quantifier.toIntOrNull()?.takeIf { it >= 0 }?.let { YaraCondition.CountOfThem(it) }
                 }
+                if (condition != null) return ConditionOutcome(condition, null)
             }
             if (tail.size >= 3 && tail[0] == "(" && tail[tail.size - 1] == ")") {
                 val selectors = tail.subList(1, tail.size - 1).filter { it != "," }
                 if (selectors.isNotEmpty() && selectors.all { isSelectorToken(it) }) {
-                    // Yalnizca "$" öneki atilir; sondaki "*" bilinçli olarak korunur —
-                    // `any of ($a*)` önek seçicisinin çözümlenmesi buna bakar.
+                    // Preserve the `$`-stripped prefix selector (`a*`) for the matcher.
                     val cleaned = selectors.map { it.removePrefix("$") }
                     val mode = when {
                         quantifier.equals("any", ignoreCase = true) -> YaraCondition.OfThem.Mode.ANY
@@ -326,21 +387,21 @@ class YaraRuleParser(
                         else -> null
                     }
                     if (mode != null) {
-                        return ConditionOutcome(YaraCondition.OfThem(mode, 0, cleaned), false)
+                        return ConditionOutcome(YaraCondition.OfThem(mode, 0, cleaned), null)
                     }
-                    val n = quantifier.toIntOrNull()
-                    if (n != null && n >= 0) {
+                    val count = quantifier.toIntOrNull()?.takeIf { it >= 0 }
+                    if (count != null) {
                         return ConditionOutcome(
-                            YaraCondition.OfThem(YaraCondition.OfThem.Mode.COUNT, n, cleaned),
-                            false
+                            YaraCondition.OfThem(YaraCondition.OfThem.Mode.COUNT, count, cleaned),
+                            null
                         )
                     }
                 }
             }
-            return approximateFallback()
+            return unsupportedCondition(tokens)
         }
 
-        // Duz boolean zinciri: $a and $b, $a or $b, not $a ...
+        // Supported boolean subset: `$a and $b`, `$a or $b`, `not $a`.
         val terms = ArrayList<Term>()
         var operator: String? = null
         var index = 0
@@ -386,19 +447,36 @@ class YaraRuleParser(
                 }
             }
         }
-        if (!valid || terms.isEmpty()) return approximateFallback()
-        return if (operator == "and") {
-            ConditionOutcome(YaraCondition.AndTerms(terms), false)
-        } else {
-            ConditionOutcome(YaraCondition.OrTerms(terms), false)
-        }
+        if (!valid || terms.isEmpty()) return unsupportedCondition(tokens)
+        val condition = if (operator == "and") YaraCondition.AndTerms(terms) else YaraCondition.OrTerms(terms)
+        return ConditionOutcome(condition, null)
     }
 
-    /**
-     * Cozumlenemeyen kosul kurali dusturmek yerine muhafazakar `any of them` varsayilanina
-     * dusurulur ve `approximateCondition` ile raporlanir.
-     */
-    private fun approximateFallback() = ConditionOutcome(YaraCondition.AnyOfThem, true)
+    private fun undefinedConditionIdentifiers(
+        condition: YaraCondition,
+        declaredIdentifiers: Set<String>
+    ): Set<String> = when (condition) {
+        YaraCondition.AnyOfThem,
+        YaraCondition.AllOfThem,
+        YaraCondition.NoneOfThem,
+        YaraCondition.Never,
+        is YaraCondition.CountOfThem -> emptySet()
+        is YaraCondition.OfThem -> condition.selectors.filter { selector ->
+            if (selector.endsWith('*')) {
+                declaredIdentifiers.none { it.startsWith(selector.dropLast(1)) }
+            } else {
+                selector !in declaredIdentifiers
+            }
+        }.toSet()
+        is YaraCondition.AndTerms -> condition.terms.map { it.identifier }.filter { it !in declaredIdentifiers }.toSet()
+        is YaraCondition.OrTerms -> condition.terms.map { it.identifier }.filter { it !in declaredIdentifiers }.toSet()
+    }
+
+    /** Unsupported conditions are rejected so no rule can silently change meaning. */
+    private fun unsupportedCondition(tokens: List<String>): ConditionOutcome {
+        val summary = tokens.take(12).joinToString(" ").take(120)
+        return ConditionOutcome(null, if (summary.isBlank()) "empty condition" else "unsupported syntax: $summary")
+    }
 
     private fun isSelectorToken(token: String): Boolean {
         if (!token.startsWith("$") || token.length < 2) return false
@@ -530,14 +608,16 @@ class YaraRuleParser(
             val ascii: Boolean,
             val wide: Boolean,
             val nocase: Boolean,
+            val requiresNative: Boolean,
             val unsupportedName: String?
         )
 
-        /** `ascii wide nocase ...` modifier zincirini okur; taninmayanda indeksi geri alir. */
+        /** Parse common modifiers; YARA-X owns semantics we do not emulate (regex/xor/base64/fullword). */
         fun readModifiers(): Mods {
             var ascii = false
             var wide = false
             var nocase = false
+            var requiresNative = false
             var unsupported: String? = null
             while (true) {
                 val mark = i
@@ -551,26 +631,64 @@ class YaraRuleParser(
                     "ascii" -> ascii = true
                     "wide" -> wide = true
                     "nocase" -> nocase = true
-                    "fullword", "xor", "base64", "base64wide" -> {
-                        unsupported = word.lowercase()
-                        i = mark
+                    "fullword" -> requiresNative = true
+                    "xor", "base64", "base64wide" -> {
+                        requiresNative = true
+                        skipWhitespace()
+                        if (peek() == '(' && !skipModifierArguments()) {
+                            unsupported = "malformed ${word.lowercase()} modifier"
+                            break
+                        }
                     }
-                    else -> i = mark
+                    else -> {
+                        unsupported = "unsupported modifier '${word.lowercase()}'"
+                        i = mark
+                        break
+                    }
                 }
-                if (unsupported != null || i == mark) break
             }
-            // YARA: ascii/wide hic verilmediyse varsayilan ascii'dir.
-            val effectiveAscii = if (unsupported == null) (ascii || !wide) else false
+            // YARA: ascii/wide not specified means ASCII by default.
+            val effectiveAscii = ascii || !wide
             return Mods(
                 ascii = effectiveAscii,
                 wide = wide,
                 nocase = nocase,
+                requiresNative = requiresNative,
                 unsupportedName = unsupported
             )
         }
 
-        fun skipRegexLiteral() {
-            if (peek() != '/') return
+        /** Consume an optional balanced modifier argument, including quoted alphabets. */
+        private fun skipModifierArguments(): Boolean {
+            if (peek() != '(') return true
+            var depth = 0
+            var inQuote = false
+            var escaped = false
+            while (!atEnd) {
+                val ch = text[i++]
+                if (inQuote) {
+                    if (escaped) escaped = false
+                    else when (ch) {
+                        '\\' -> escaped = true
+                        '"' -> inQuote = false
+                    }
+                    continue
+                }
+                when (ch) {
+                    '"' -> inQuote = true
+                    '(' -> depth++
+                    ')' -> {
+                        depth--
+                        if (depth == 0) return true
+                        if (depth < 0) return false
+                    }
+                }
+            }
+            return false
+        }
+
+        fun skipRegexLiteral(): Boolean {
+            if (peek() != '/') return false
             advance()
             var escaped = false
             var inClass = false
@@ -585,9 +703,10 @@ class YaraRuleParser(
                     ch == '\\' -> escaped = true
                     inClass && ch == ']' -> inClass = false
                     ch == '[' -> inClass = true
-                    !inClass && ch == '/' -> return
+                    !inClass && ch == '/' -> return true
                 }
             }
+            return false
         }
 
         companion object {
@@ -695,6 +814,11 @@ class YaraRuleParser(
                     out.append(source, i, end.coerceAtMost(source.length))
                     i = end
                 }
+                ch == '/' && isRegexContext(source, i) -> {
+                    val end = skipRegex(source, i)
+                    out.append(source, i, end)
+                    i = end
+                }
                 ch == '/' && i + 1 < source.length && source[i + 1] == '/' -> {
                     while (i < source.length && source[i] != '\n') i++
                     out.append('\n')
@@ -771,6 +895,7 @@ class YaraRuleParser(
     private fun skipRegex(body: String, from: Int): Int {
         var j = from + 1
         var escaped = false
+        var inCharacterClass = false
         while (j < body.length) {
             val ch = body[j]
             if (escaped) {
@@ -778,12 +903,20 @@ class YaraRuleParser(
                 j++
                 continue
             }
-            when (ch) {
-                '\\' -> {
+            when {
+                ch == '\\' -> {
                     escaped = true
                     j++
                 }
-                '/' -> return j + 1
+                inCharacterClass && ch == ']' -> {
+                    inCharacterClass = false
+                    j++
+                }
+                ch == '[' -> {
+                    inCharacterClass = true
+                    j++
+                }
+                !inCharacterClass && ch == '/' -> return j + 1
                 else -> j++
             }
         }

@@ -71,7 +71,9 @@ data class ScanResult(
      * bozuk arsiv). `true` ise "temiz" hukmu eksik kanita dayanir; arayuz bunu
      * durustce gosterir.
      */
-    val partialScan: Boolean = false
+    val partialScan: Boolean = false,
+    /** GökX raw reconstruction diagnostic; never a threat verdict or actionable finding. */
+    val gokxAssessment: GokXAssessment? = null
 ) {
     val hasFindings: Boolean get() = threats.isNotEmpty()
     val actionableThreats: List<ThreatMatch> get() = ThreatClassification.actionableThreats(threats)

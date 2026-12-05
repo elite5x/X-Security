@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.xsecurity.scanner.R
+import org.xsecurity.scanner.engine.GokXAssessment
 import org.xsecurity.scanner.engine.ScanResult
 import org.xsecurity.scanner.engine.ThreatClassification
 import org.xsecurity.scanner.engine.ThreatMatch
@@ -118,6 +119,7 @@ fun DashboardScreen(
         HealthCard(snapshot = healthSnapshot)
         LastScanCard(state = displayState)
         ThreatsCard(result = displayState.lastResult)
+        GokXDiagnosticCard(assessment = displayState.lastResult?.gokxAssessment)
         DeviceScanCard(
             state = deviceState,
             scanBusy = state.isBusy || deviceState.isRunning,
@@ -419,6 +421,14 @@ private fun ThreatsCard(result: ScanResult?) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun GokXDiagnosticCard(assessment: GokXAssessment?) {
+    if (assessment == null) return
+    SectionCard(title = stringResource(R.string.gokx_title)) {
+        GokXDiagnosticContent(assessment)
     }
 }
 

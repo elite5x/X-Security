@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import org.xsecurity.scanner.engine.GokXAssessment
 import org.xsecurity.scanner.engine.ThreatMatch
 
 /**
@@ -57,7 +58,13 @@ class ScanHistoryStoreTest {
             ScanHistoryStore.COUNTER_CLAM_SIGNATURES to 30,
             ScanHistoryStore.COUNTER_HASH_SIGNATURES to 40
         ),
-        warnings = listOf("warn one", "warn two")
+        warnings = listOf("warn one", "warn two"),
+        gokxAssessment = GokXAssessment(
+            status = GokXAssessment.Status.UNCALIBRATED,
+            rawMse = 0.02f,
+            observedFeatureCount = 27,
+            evaluatedApkCount = 1
+        )
     )
 
     @Test

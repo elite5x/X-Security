@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.xsecurity.scanner.engine.GokXAssessment
 import org.xsecurity.scanner.engine.ScanStatus
 import org.xsecurity.scanner.engine.ThreatMatch
 
@@ -20,7 +21,13 @@ class DeviceScanStoreCodecTest {
                 sha256 = "ff00",
                 versionName = "2.0",
                 fileSizeBytes = 1234L,
-                bytesScanned = 900L
+                bytesScanned = 900L,
+                gokxAssessment = GokXAssessment(
+                    status = GokXAssessment.Status.UNCALIBRATED,
+                    rawMse = 0.034f,
+                    observedFeatureCount = 31,
+                    evaluatedApkCount = 1
+                )
             ),
             AppScanEntry(packageName = "com.ok", label = "Ok", status = ScanStatus.CLEAN),
             AppScanEntry(packageName = "com.bad", label = "", status = ScanStatus.FAILED, errorMessage = "unreadable"),

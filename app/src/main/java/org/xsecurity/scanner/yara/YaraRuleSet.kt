@@ -3,16 +3,16 @@ package org.xsecurity.scanner.yara
 /**
  * YARA kural dosyasindan okunan sonuc + neyin kaybedildiginin dökümü.
  *
- * Onceki surum parse edilemeyen her seyi **sessizce** atiyordu. Artik sayaclar ve
- * insan-okur uyari listesi tasiniyor; UI/rapor bunlari gosteriyor.
+ * Parse edilemeyen bir string/condition bildirimi ilgili kuralın tamamını devre dışı bırakır;
+ * sayaçlar ve insan-okur hata listesi UI/rapor katmanına taşınır. Kısmi kural çalıştırılmaz.
  */
 class YaraRuleSet(
     val rules: List<YaraRule>,
     /** Hic yuklenemeyen kural sayisi (parser hatasi, bos strings bolumu vb.). */
     val unparsableRules: Int = 0,
-    /** Kurali koruyan ama bizce taranamayan string sayisi (regex, xor, base64, fullword). */
+    /** Unsupported/malformed declarations counted in rules that were disabled as a whole. */
     val unsupportedStrings: Int = 0,
-    /** `condition:` cozumlenemeyip `any of them` varsayilan kurallar. */
+    /** Legacy telemetry field; the parser now rejects unsupported conditions instead of approximating. */
     val approximateConditions: Int = 0,
     /** Yalnizca `filesize`/`uint16` gibi desteklenmeyen kosullari olan, tamamen atlanan kurallar. */
     val skippedRuleNames: List<String> = emptyList(),

@@ -33,7 +33,7 @@ import java.io.File
 object DeviceScanCache {
 
     const val FILE_NAME = "device-scan-cache.json"
-    const val CACHE_SCHEMA_VERSION = 2
+    const val CACHE_SCHEMA_VERSION = 3
     private const val LEGACY_CACHE_SCHEMA_VERSION = 1
 
     data class CachedApp(

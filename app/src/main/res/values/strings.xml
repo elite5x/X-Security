@@ -249,9 +249,33 @@
     <string name="def_notif_installed_body">Definitions v%1$d installed (%2$d YARA rules, %3$d ClamAV signatures, %4$d hash signatures).</string>
     <string name="def_notif_error_title">Definition update failed</string>
 
-    <!-- History tabs: summary + advanced live LogCat -->
-    <string name="history_tab_summary">Summary (Simple Logs)</string>
-    <string name="history_tab_advanced">Advanced (X-Security logs)</string>
+    <!-- History tabs: scan summary, durable security-event journal, and live LogCat -->
+    <string name="history_tab_summary">Scans</string>
+    <string name="history_tab_security">Security</string>
+    <string name="history_tab_advanced">Live LogCat</string>
+
+    <!-- Durable, privacy-minimized security event journal -->
+    <string name="security_event_scope_note">The camera/microphone listener requires Android 11+. It stores only sensor metadata (package, time, app/screen state), never media or screen text. Android may expose only the app UID; trusted packages are excluded. This is not device-wide telemetry.</string>
+    <string name="security_event_retention">Stored on this device for at most %1$d days (up to 1,000 events per UTC day).</string>
+    <string name="security_event_filter_all">All (%1$d)</string>
+    <string name="security_event_filter_alerts">Alerts (%1$d)</string>
+    <string name="security_event_empty">No sensor-access events have been recorded. The listener runs only while Always-on protection is active and Android exposes events to X-Security.</string>
+    <string name="security_event_no_alerts">No suspicious sensor-access events in this retained history.</string>
+    <string name="security_event_access_title">%1$s access</string>
+    <string name="security_event_observed">Observed</string>
+    <string name="security_event_suspicious">Needs review</string>
+    <string name="security_event_camera">Camera</string>
+    <string name="security_event_microphone">Microphone</string>
+    <string name="security_event_foreground">app foreground</string>
+    <string name="security_event_background">app background</string>
+    <string name="security_event_process_unknown">app state unavailable</string>
+    <string name="security_event_screen_on">screen interactive</string>
+    <string name="security_event_screen_off">screen off</string>
+    <string name="security_event_details">%1$s · %2$s · %3$s</string>
+    <string name="security_event_clear">Clear security events</string>
+    <string name="security_event_clear_title">Clear security events?</string>
+    <string name="security_event_clear_body">All %1$d locally recorded sensor event(s) will be removed from this device.</string>
+    <string name="security_event_clear_confirm">Clear events</string>
 
     <!-- Advanced LogCat viewer -->
     <string name="logcat_scope_note">Android limits ordinary apps to their own log entries unless they hold privileged READ_LOGS access. This view shows only X-Security logs available to this app, not device-wide logs.</string>
@@ -280,6 +304,13 @@
     <string name="edr_sensor_camera">Camera</string>
     <string name="edr_sensor_microphone">Microphone</string>
     <string name="edr_accessibility_description">Lets X-Security notice overlay windows drawn over sensitive screens (installer, permission dialogs) to warn about possible tap-jacking. No screen content is read or stored.</string>
+    <string name="edr_trusted_packages_title">Trusted EDR packages</string>
+    <string name="edr_trusted_packages_hint">Built-in Android, launcher and X-Security packages are ignored before EDR processing. Add extra package IDs here; custom entries are stored only on this device. Only add apps you trust, because their EDR events are suppressed.</string>
+    <string name="edr_trusted_packages_input">Android package name</string>
+    <string name="edr_trusted_packages_add">Add trusted package</string>
+    <string name="edr_trusted_packages_invalid">Enter a valid, non-built-in package ID that is not already listed.</string>
+    <string name="edr_trusted_packages_empty">No custom trusted packages.</string>
+    <string name="edr_trusted_packages_remove">Remove</string>
 
     <!-- Community freshness (ETag + short content hash) -->
     <string name="community_hash_short">SHA-256: %1$s</string>
@@ -576,4 +607,18 @@
          action. This notice replaces every Remove/Quarantine control on scan-result surfaces. -->
     <string name="scan_result_system_package_notice">System app — no action taken</string>
     <string name="scan_result_system_package_detail">X-Security never uninstalls or quarantines system or updated-system apps; a system package can only be flagged for review.</string>
+
+    <!-- GökX local AutoEncoder diagnostic: advisory only, never part of a threat verdict. -->
+    <string name="gokx_settings_title">GökX AutoEncoder diagnostic</string>
+    <string name="gokx_settings_hint">Experimental and local. No extra permission, network call, or hidden monitor. The model currently reports a raw reconstruction error only; its Android feature mapping and threat thresholds are not calibrated, so it cannot change findings, AutoPilot decisions, or quarantine actions.</string>
+    <string name="gokx_settings_toggle">Run GökX during APK scans</string>
+    <string name="gokx_settings_toggle_desc">When enabled, it runs after file/device scans and the existing install scan if that protection is enabled. Off by default.</string>
+    <string name="gokx_title">GökX model diagnostic</string>
+    <string name="gokx_mse">Raw reconstruction error: %1$s</string>
+    <string name="gokx_coverage">Observed input dimensions: %1$d / %2$d</string>
+    <string name="gokx_apk_counts">APK inputs evaluated: %1$d · skipped: %2$d</string>
+    <string name="gokx_not_a_verdict">Diagnostic only—not a probability or malware verdict. The feature map and threshold are not validated; this result never changes scanner findings or triggers an action.</string>
+    <string name="gokx_unavailable">GökX inference was unavailable. The signature-scan result is unchanged.</string>
+    <string name="gokx_unsupported">GökX did not run because this target could not be confirmed as a supported APK.</string>
+    <string name="gokx_incomplete">GökX was skipped because the signature scan was incomplete.</string>
 </resources>
