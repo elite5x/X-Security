@@ -255,7 +255,7 @@
     <string name="history_tab_advanced">Live LogCat</string>
 
     <!-- Durable, privacy-minimized security event journal -->
-    <string name="security_event_scope_note">The camera/microphone listener requires Android 11+. It stores only sensor metadata (package, time, app/screen state), never media or screen text. Android may expose only this app's UID; trusted packages are excluded. This is not device-wide telemetry.</string>
+    <string name="security_event_scope_note">The camera/microphone listener requires Android 11+. It stores only sensor metadata (package, time, app/screen state), never media or screen text. Android may expose only the app UID; trusted packages are excluded. This is not device-wide telemetry.</string>
     <string name="security_event_retention">Stored on this device for at most %1$d days (up to 1,000 events per UTC day).</string>
     <string name="security_event_filter_all">All (%1$d)</string>
     <string name="security_event_filter_alerts">Alerts (%1$d)</string>

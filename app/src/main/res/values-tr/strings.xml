@@ -579,7 +579,7 @@
 
     <!-- Yerel sensör olay günlüğü ve güvenilir EDR paketleri. -->
     <string name="history_tab_security">Güvenlik</string>
-    <string name="security_event_scope_note">Kamera/mikrofon dinleyicisi Android 11+ gerektirir. Yalnızca sensör üst verileri (paket, zaman, uygulama/ekran durumu) saklanır; medya veya ekran metni saklanmaz. Android yalnızca bu uygulamanın UID'sini gösterebilir; güvenilir paketler hariç tutulur. Bu, cihaz genelini izleme değildir.</string>
+    <string name="security_event_scope_note">Kamera/mikrofon dinleyicisi Android 11+ gerektirir. Yalnızca sensör üst verileri (paket, zaman, uygulama/ekran durumu) saklanır; medya veya ekran metni saklanmaz. Android yalnızca uygulama UID'sini gösterebilir; güvenilir paketler hariç tutulur. Bu, cihaz genelini izleme değildir.</string>
     <string name="security_event_retention">Olaylar bu cihazda en fazla %1$d gün saklanır (UTC günü başına en fazla 1.000 olay).</string>
     <string name="security_event_filter_all">Tümü (%1$d)</string>
     <string name="security_event_filter_alerts">Uyarılar (%1$d)</string>
