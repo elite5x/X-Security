@@ -25,6 +25,7 @@ import org.xsecurity.scanner.device.ProtectionSettings
 import org.xsecurity.scanner.engine.ScanEngines
 import org.xsecurity.scanner.engine.ScanResult
 import org.xsecurity.scanner.engine.ScanStatus
+import org.xsecurity.scanner.gokx.GokXScanAnalyzer
 import java.io.File
 
 /**
@@ -90,7 +91,9 @@ class PackageScanWorker(
 
         val results = app.apkPaths.map { path ->
             try {
-                engine.scan(File(path))
+                val apkFile = File(path)
+                val signatureResult = engine.scan(apkFile)
+                GokXScanAnalyzer.assess(context, apkFile, signatureResult, app)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -179,7 +182,8 @@ class PackageScanWorker(
             },
             engineCounters = ScanHistoryStore.counters(engineInfo),
             warnings = entry.errorMessage?.let { listOf(it) } ?: emptyList(),
-            partialScan = entry.partialScan
+            partialScan = entry.partialScan,
+            gokxAssessment = entry.gokxAssessment
         )
         runCatching { ScanHistoryStore.record(context, historyEntry) }
     }

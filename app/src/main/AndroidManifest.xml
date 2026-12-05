@@ -64,6 +64,12 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.XSecurity">
 
+        <!-- GökX uses ONNX Runtime only for on-device inference. Do not allow an
+             optional runtime telemetry provider to auto-start from the dependency. -->
+        <provider
+            android:name="ai.onnxruntime.TelemetryInitializer"
+            tools:node="remove" />
+
         <!-- onceki surumde bu Activity sinifi hic yoktu: acilis ActivityNotFoundException ile cokuyordu -->
         <activity
             android:name="org.xsecurity.scanner.ui.MainActivity"

@@ -1,5 +1,6 @@
 package org.xsecurity.scanner.ui.screens
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +24,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,6 +50,8 @@ import org.xsecurity.scanner.autopilot.AutopilotPermission
 import org.xsecurity.scanner.data.AppStorageSnapshot
 import org.xsecurity.scanner.data.AppStorageUsage
 import org.xsecurity.scanner.data.UpdateSettings
+import org.xsecurity.scanner.edr.TrustedPackagesStore
+import org.xsecurity.scanner.gokx.GokXSettings
 
 /** Updates, AutoPilot policy, health and special-access rationale entry points. */
 @Composable
@@ -213,6 +217,9 @@ fun SettingsScreen(
             }
         }
 
+        GokXSettingsCard(appContext)
+        TrustedPackagesCard(appContext)
+
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -271,6 +278,130 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun TrustedPackagesCard(context: Context) {
+    var customPackages by remember(context) {
+        mutableStateOf(TrustedPackagesStore.customPackages(context).toList())
+    }
+    var packageInput by remember { mutableStateOf("") }
+    var invalidPackage by remember { mutableStateOf(false) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                stringResource(R.string.edr_trusted_packages_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                stringResource(R.string.edr_trusted_packages_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedTextField(
+                value = packageInput,
+                onValueChange = {
+                    packageInput = it
+                    invalidPackage = false
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(stringResource(R.string.edr_trusted_packages_input)) }
+            )
+            TextButton(
+                onClick = {
+                    val added = runCatching {
+                        TrustedPackagesStore.addCustomPackage(context, packageInput)
+                    }.getOrDefault(false)
+                    if (added) {
+                        packageInput = ""
+                        invalidPackage = false
+                        customPackages = TrustedPackagesStore.customPackages(context).toList()
+                    } else {
+                        invalidPackage = true
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.edr_trusted_packages_add))
+            }
+            if (invalidPackage) {
+                Text(
+                    stringResource(R.string.edr_trusted_packages_invalid),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+            if (customPackages.isEmpty()) {
+                Text(
+                    stringResource(R.string.edr_trusted_packages_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                customPackages.forEach { packageName ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(packageName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = {
+                            TrustedPackagesStore.removeCustomPackage(context, packageName)
+                            customPackages = TrustedPackagesStore.customPackages(context).toList()
+                        }) {
+                            Text(stringResource(R.string.edr_trusted_packages_remove))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GokXSettingsCard(context: Context) {
+    var enabled by remember(context) { mutableStateOf(GokXSettings.isEnabled(context)) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                stringResource(R.string.gokx_settings_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                stringResource(R.string.gokx_settings_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            SettingRow(
+                title = stringResource(R.string.gokx_settings_toggle),
+                description = stringResource(R.string.gokx_settings_toggle_desc),
+                checked = enabled,
+                onCheckedChange = { value ->
+                    enabled = value
+                    GokXSettings.setEnabled(context, value)
+                }
+            )
         }
     }
 }

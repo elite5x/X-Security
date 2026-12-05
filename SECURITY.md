@@ -2,14 +2,16 @@
 
 ## Supported Versions
 
-Security updates target the current pre-release line and, once published, the 1.0.x
-series. Pre-release builds are explicitly *not* a sole line of defence.
+This table describes which **X-Security app versions receive security fixes**; it is
+not an Android/device-model compatibility list for the OTA updater. Security updates
+target the current pre-release line and, once published, the 1.0.x series. Pre-release
+builds are explicitly *not* a sole line of defence.
 
 | Version | Supported | Notes |
 | ------- | --------- | ----- |
-| 1.0.x   | :white_check_mark: | planned stable line |
-| 0.91.x-pre | :white_check_mark: (best effort) | current `main`; signature-syntax coverage still partial |
-| < 0.91  | :x: | no back-ported fixes |
+| 1.0.x | :white_check_mark: | planned stable line |
+| 0.93.x | :white_check_mark: (best effort) | current pre-release line (`0.93.0`) |
+| < 0.93 | :x: | no back-ported fixes |
 
 ## Reporting a Vulnerability
 

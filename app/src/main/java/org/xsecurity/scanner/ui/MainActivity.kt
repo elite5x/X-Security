@@ -52,6 +52,8 @@ import org.xsecurity.scanner.definitions.DefinitionsController
 import org.xsecurity.scanner.definitions.DefinitionsStore
 import org.xsecurity.scanner.device.DeviceScanStore
 import org.xsecurity.scanner.edr.EdrAlertStore
+import org.xsecurity.scanner.securitylog.SecurityEventLog
+import org.xsecurity.scanner.securitylog.SecurityEventRetentionScheduler
 import org.xsecurity.scanner.edr.EdrStatus
 import org.xsecurity.scanner.edr.EdrStatusSnapshot
 import org.xsecurity.scanner.health.HealthStore
@@ -164,6 +166,8 @@ class MainActivity : ComponentActivity() {
         ProtectionSettings.restore(this)
         UpdatePreferences.restore(this)
         EdrAlertStore.restore(this)
+        SecurityEventLog.restore(this)
+        SecurityEventRetentionScheduler.schedule(this)
         PhishingStore.restore(this)
         HealthStore.refresh(this)
         AutopilotSettings.restore(this)
@@ -196,6 +200,7 @@ class MainActivity : ComponentActivity() {
                 val deviceState by DeviceScanStore.state.collectAsState()
                 val protectionState by ProtectionSettings.state.collectAsState()
                 val historyEntries by ScanHistoryStore.entries.collectAsState()
+                val securityEvents by SecurityEventLog.events.collectAsState()
                 val updateSettings by UpdatePreferences.state.collectAsState()
                 val privacyState by PrivacyStore.state.collectAsState()
                 val healthSnapshot by HealthStore.snapshot.collectAsState()
@@ -269,7 +274,9 @@ class MainActivity : ComponentActivity() {
                         onShareReport = { report -> shareScanReport(report) },
                         onClearHistory = { ScanHistoryStore.clear(this) },
                         quarantineCount = quarantineRecords.size,
-                        onOpenQuarantine = { showHistory = false; showQuarantine = true }
+                        onOpenQuarantine = { showHistory = false; showQuarantine = true },
+                        securityEvents = securityEvents,
+                        onClearSecurityEvents = { SecurityEventLog.clear(this) }
                     )
                 } else if (showQuarantine) {
                     QuarantineScreen(
@@ -442,6 +449,7 @@ class MainActivity : ComponentActivity() {
         DefinitionsStore.restore(this)
         DeviceScanStore.restore(this)
         ScanHistoryStore.restore(this)
+        SecurityEventLog.restore(this)
         QuarantineRepository.restore(this)
         AutopilotSettings.restore(this)
         // Kullanici sistem ayarlarindan donmus olabilir (erisim izni, erisilebilirlik...).

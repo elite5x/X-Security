@@ -13,10 +13,10 @@ import android.view.accessibility.AccessibilityEvent
  *  - Pencere içeriği okunmaz (`canRetrieveWindowContent=false`); karar sadece
  *    paket + sınıf adıyla verilir — ekran verisi cihazdışı dahil hiçbir yere
  *    yazılmaz, depolanmaz.
- *  - Sezgisel ([OverlayPolicy]): hassas bir paket (kurulum, izin denetleyici,
- *    ayarlar, X-Security kendisi) ön plana geldikten kısa süre sonra **farklı**
- *    bir üçüncü parti pakete ait diyalog/popup/overlay benzeri pencere
- *    belirirse `Log.w("XSecurityEDR", ...)` ile işaretlenir.
+ *  - Sezgisel ([OverlayPolicy]): installer/izin/ayarlar gibi hassas bir paket
+ *    ön plana geldikten kısa süre sonra **farklı** bir üçüncü parti pakete ait
+ *    overlay-benzeri pencere belirirse işaretlenir. Sistem UI, launcher, bu uygulama,
+ *    kullanıcı tarafından eklenen trusted paketler ve genel View sınıfları en başta elenir.
  *
  * Not: Android zorunluluğu olarak bu servis kullanıcı sistem ayarlarından
  * (Erişilebilirlik) elle açmadan çalışmaz; uygulama içinden açılamaz. Manifest
@@ -44,11 +44,17 @@ class AccessibilityBehaviorMonitor : AccessibilityService() {
         if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         // Yerel ad `Context.packageName`'i gölgelemesin diye event paketi ayrı adlandırılır.
         val eventPackage = event.packageName?.toString()?.takeIf { it.isNotEmpty() } ?: return
-        val className = event.className?.toString()
-        val now = System.currentTimeMillis()
         val ownPackage = this@AccessibilityBehaviorMonitor.packageName
+        val customTrustedPackages = TrustedPackagesStore.customPackages(this)
+        // This is deliberately the first package decision: trusted apps produce no EDR
+        // state change, classification, notification, or log entry.
+        if (TrustedPackagePolicy.isTrusted(eventPackage, ownPackage, customTrustedPackages)) return
 
-        if (OverlayPolicy.isSensitivePackage(eventPackage, ownPackage)) {
+        val className = event.className?.toString()
+        if (OverlayPolicy.isGenericViewClass(className)) return
+
+        val now = System.currentTimeMillis()
+        if (OverlayPolicy.isSensitivePackage(eventPackage, ownPackage, customTrustedPackages)) {
             lastSensitivePackage = eventPackage
             lastSensitiveAt = now
             Log.i(EdrTriggerPolicy.TAG, "Sensitive foreground: $eventPackage/${className ?: "?"}")
@@ -60,7 +66,8 @@ class AccessibilityBehaviorMonitor : AccessibilityService() {
                 eventClass = className,
                 lastSensitivePackage = lastSensitivePackage,
                 elapsedSinceSensitiveMillis = now - lastSensitiveAt,
-                ownPackage = ownPackage
+                ownPackage = ownPackage,
+                trustedPackages = customTrustedPackages
             )
         ) {
             Log.w(
@@ -83,30 +90,33 @@ object OverlayPolicy {
     /** Hassas ön plan sonrası şüpheli pencere penceresi (10 sn). */
     const val WINDOW_MILLIS = 10_000L
 
-    /**
-     * Hedef hassas paketler: paket kurucu, izin denetleyici, sistem arayüzü ve
-     * ayarlar. Kendi paketimiz ayrıca [isSensitivePackage]'e parametre verilir
-     * (sabit kodlanmaz).
-     */
+    /** Installer, permission controller and settings are the remaining sensitive targets. */
     val KNOWN_SENSITIVE_PACKAGES: Set<String> = setOf(
         "com.android.packageinstaller",
         "com.google.android.packageinstaller",
         "com.android.permissioncontroller",
-        "com.android.systemui",
         "com.android.settings"
     )
 
     private val OVERLAY_LIKE_TOKENS = listOf("dialog", "popup", "overlay", "alertdialog")
 
-    fun isSensitivePackage(packageName: String?, ownPackage: String?): Boolean {
+    fun isSensitivePackage(
+        packageName: String?,
+        ownPackage: String?,
+        trustedPackages: Set<String> = emptySet()
+    ): Boolean {
         if (packageName.isNullOrEmpty()) return false
-        if (ownPackage != null && packageName == ownPackage) return true
+        if (TrustedPackagePolicy.isTrusted(packageName, ownPackage, trustedPackages)) return false
         return KNOWN_SENSITIVE_PACKAGES.contains(packageName)
     }
 
+    /** Generic container classes are not evidence, even when they occur in a system window. */
+    fun isGenericViewClass(className: String?): Boolean =
+        TrustedPackagePolicy.isGenericViewClass(className)
+
     /** Sınıf adı diyalog/popup/overlay benzeri mi? (null-güvenli, küçük harf). */
     fun isOverlayLikeClass(className: String?): Boolean {
-        if (className.isNullOrEmpty()) return false
+        if (className.isNullOrEmpty() || isGenericViewClass(className)) return false
         val lower = className.lowercase()
         return OVERLAY_LIKE_TOKENS.any { lower.contains(it) }
     }
@@ -120,11 +130,14 @@ object OverlayPolicy {
         eventClass: String?,
         lastSensitivePackage: String?,
         elapsedSinceSensitiveMillis: Long,
-        ownPackage: String?
+        ownPackage: String?,
+        trustedPackages: Set<String> = emptySet()
     ): Boolean {
         if (eventPackage.isNullOrEmpty()) return false
-        if (ownPackage != null && eventPackage == ownPackage) return false
+        if (TrustedPackagePolicy.isTrusted(eventPackage, ownPackage, trustedPackages)) return false
+        if (isGenericViewClass(eventClass)) return false
         if (lastSensitivePackage == null) return false
+        if (TrustedPackagePolicy.isTrusted(lastSensitivePackage, ownPackage, trustedPackages)) return false
         if (elapsedSinceSensitiveMillis < 0L || elapsedSinceSensitiveMillis > WINDOW_MILLIS) return false
         if (eventPackage == lastSensitivePackage) return false
         if (KNOWN_SENSITIVE_PACKAGES.contains(eventPackage)) return false

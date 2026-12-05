@@ -17,6 +17,10 @@ system installer. The same signed channel also delivers **signature database
 
 - **On-device scanning** — YARA + ClamAV `.ndb` + `.hsb` layers over APK/ZIP
   content, installed-app scan, install-time shield and download watch.
+- **Optional GökX AutoEncoder diagnostic** — the bundled 96-input ONNX model runs
+  locally on supported APK scans when enabled in Settings. It currently reports an
+  uncalibrated raw reconstruction error only; it does not change threat verdicts or
+  trigger actions. See [GökX integration](docs/GOKX_INTEGRATION.md).
 - **Behavioral monitor status** — dashboard card showing the AppOps behavior
   service, the overlay/accessibility monitor (with a shortcut to system
   settings) and the last-24-hours alert count.
@@ -64,8 +68,9 @@ app/src/main/java/org/xsecurity/scanner/
   data/ScanController.kt          stages the picked file, enqueues WorkManager work
   data/ScanStore.kt               in-process state + persisted last result (JSON in prefs)
   data/ScanNotifications.kt       progress/result notification
-  engine/ApkScannerEngine.kt      orchestrates both layers, produces ScanResult
+  engine/ApkScannerEngine.kt      orchestrates signature layers, produces ScanResult
   engine/ScanEngines.kt           fingerprint-aware engine cache (invalidates on change)
+  gokx/                           optional, local ONNX AutoEncoder diagnostic (not a verdict)
   yara/                           YaraRuleParser, YaraCondition, YaraScanner
   clamav/                         ClamAvDatabaseParser, ClamAvScanner
   matcher/                        BytePattern, BytePatternMatcher, HexPatternCodec (shared)
@@ -75,7 +80,8 @@ app/src/main/java/org/xsecurity/scanner/
   worker/OtaDownloadWorker.kt     resumable, verified APK download (WorkManager + backoff)
   worker/DefinitionsUpdateWorker.kt  daily/one-shot definitions check + verified install
 app/src/main/assets/signatures/   curated .yar + .ndb + .hsb (mirrors definitions/), used at first launch
-app/src/androidTest/java/...      device-side YARA-X modifier/integration tests
+app/src/main/assets/models/       hash-pinned GökX INT8 ONNX model (optional diagnostic)
+app/src/androidTest/java/...      device-side YARA-X and ONNX smoke/integration tests
 definitions/                      curated signature package + versioning + content policy
 third_party/yarax_android/        pinned JNI Android library submodule (BSD-3-Clause)
 third_party/patches/              tracked JNI max_scan_size and Cargo-input patches
@@ -223,6 +229,13 @@ deliberately conservative:
   corrupted or tampered with), and the currently installed app is never touched by
   any update failure: a rejected/failed update simply leaves the working version in
   place (the OS installer itself guarantees atomic, same-key, no-downgrade installs).
+
+The current **app-APK feed** is one signed `update.json` and one APK artifact (the
+definitions channel has its own signed feed). The APK client gates it by `versionCode`
+and `minSdk`; it does not yet select APKs by device codename/model, ABI, region/carrier,
+or rollout cohort. The version table in `SECURITY.md` is a vulnerability-support policy,
+not an OTA compatibility matrix. An app OTA also cannot update Android firmware or
+bypass Android's package-installer confirmation.
 
 Operator key/sign tooling and the manifest format are documented in
 [`tools/ota/README.md`](tools/ota/README.md). The endpoint URL, verification key and

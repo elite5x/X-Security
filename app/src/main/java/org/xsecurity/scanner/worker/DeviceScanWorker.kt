@@ -30,9 +30,11 @@ import org.xsecurity.scanner.device.InstalledApp
 import org.xsecurity.scanner.device.InstalledAppPolicy
 import org.xsecurity.scanner.device.InstalledAppsSource
 import org.xsecurity.scanner.engine.ApkScannerEngine
+import org.xsecurity.scanner.engine.GokXAssessment
 import org.xsecurity.scanner.engine.ScanEngines
 import org.xsecurity.scanner.engine.ScanResult
 import org.xsecurity.scanner.engine.ScanStatus
+import org.xsecurity.scanner.gokx.GokXScanAnalyzer
 import org.xsecurity.scanner.ota.OtaController
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
@@ -134,9 +136,10 @@ class DeviceScanWorker(
         val scannerVersion = OtaController.currentVersionCode(context)
         val cacheFile = DeviceScanCache.file(context)
         val cache = DeviceScanCache.load(cacheFile)
+        val cacheFingerprint = GokXScanAnalyzer.cacheFingerprint(context, engine.fingerprint)
         val cacheHits = HashMap<String, AppScanEntry>()
         for (app in targets) {
-            DeviceScanCache.hitFor(cache, engine.fingerprint, scannerVersion, app)
+            DeviceScanCache.hitFor(cache, cacheFingerprint, scannerVersion, app)
                 ?.let { cacheHits[app.packageName] = it }
         }
 
@@ -162,7 +165,7 @@ class DeviceScanWorker(
                         async(dispatcher) {
                             currentCoroutineContext().ensureActive()
                             try {
-                                slots[index] = scanApp(engine, app)
+                                slots[index] = scanApp(context, engine, app)
                             } finally {
                                 // Onbellek isleyenler aninda "tamamlandigi" icin ilerlemeye
                                 // baslangictan sayilir: tamamlanan = tarama + onbellek.
@@ -205,7 +208,7 @@ class DeviceScanWorker(
             )
         }
         runCatching {
-            val snapshot = DeviceScanCache.Snapshot(engine.fingerprint, freshCache, scannerVersion)
+            val snapshot = DeviceScanCache.Snapshot(cacheFingerprint, freshCache, scannerVersion)
             DeviceScanCache.save(cacheFile, snapshot)
         }
 
@@ -226,10 +229,12 @@ class DeviceScanWorker(
         return Result.success()
     }
 
-    private fun scanApp(engine: ApkScannerEngine, app: InstalledApp): AppScanEntry {
+    private fun scanApp(context: Context, engine: ApkScannerEngine, app: InstalledApp): AppScanEntry {
         val results = app.apkPaths.map { path ->
             try {
-                engine.scan(File(path))
+                val apkFile = File(path)
+                val signatureResult = engine.scan(apkFile)
+                GokXScanAnalyzer.assess(context, apkFile, signatureResult, app)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -275,7 +280,8 @@ class DeviceScanWorker(
                 },
             engineCounters = ScanHistoryStore.counters(engineInfo),
             warnings = warnings,
-            partialScan = entries.any { it.partialScan || it.isFailed }
+            partialScan = entries.any { it.partialScan || it.isFailed },
+            gokxAssessment = GokXAssessment.aggregate(entries.mapNotNull { it.gokxAssessment })
         )
         runCatching { ScanHistoryStore.record(context, entry) }
     }

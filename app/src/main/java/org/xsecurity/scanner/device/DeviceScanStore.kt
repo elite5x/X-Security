@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import org.xsecurity.scanner.data.GokXAssessmentCodec
 import org.xsecurity.scanner.engine.ScanStatus
 import org.xsecurity.scanner.engine.ThreatMatch
 
@@ -180,6 +181,7 @@ object DeviceScanStore {
         item.put("duration", entry.durationMillis)
         item.put("systemPackage", entry.isSystemPackage)
         item.put("partial", entry.partialScan)
+        entry.gokxAssessment?.let { item.put("gokx", GokXAssessmentCodec.encode(it)) }
         return item
     }
 
@@ -215,7 +217,8 @@ object DeviceScanStore {
             // Older caches have no flag; false keeps the previous (actionable) rendering for
             // those rows, never the reverse.
             isSystemPackage = item.optBoolean("systemPackage", false),
-            partialScan = item.optBoolean("partial", false)
+            partialScan = item.optBoolean("partial", false),
+            gokxAssessment = GokXAssessmentCodec.decode(item.optJSONObject("gokx"))
         )
     }.getOrNull()
 

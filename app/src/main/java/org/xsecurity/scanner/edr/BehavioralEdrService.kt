@@ -19,6 +19,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import org.xsecurity.scanner.R
 import org.xsecurity.scanner.ui.MainActivity
+import org.xsecurity.scanner.securitylog.SecurityEventLog
+import org.xsecurity.scanner.securitylog.SecurityEventLogEntry
+import org.xsecurity.scanner.securitylog.SecuritySensor
 import java.util.concurrent.Executor
 
 /**
@@ -153,13 +156,36 @@ class BehavioralEdrService : Service() {
 
     private fun handleOpActive(op: String?, packageName: String?, active: Boolean) {
         if (!active || packageName.isNullOrEmpty()) return
+        // Trusted packages are excluded before process/foreground lookup and before any EDR log.
+        if (TrustedPackagesStore.isTrusted(this, packageName)) return
         if (!EdrTriggerPolicy.isWatchedOp(op)) return
         // Not: ayrıcalıksız kurulumda geri çağrılar yalnızca kendi UID'miz için
         // gelir; X-Security kamera/mikrofon kullanmadığı için kendi paketimiz
         // dahil her aktifleşme değerlendirilir (atlama yok).
         val importance = importanceOf(packageName) ?: EdrTriggerPolicy.IMPORTANCE_UNKNOWN
         val interactive = isScreenInteractive()
-        if (!EdrTriggerPolicy.shouldAlert(op, true, importance, interactive)) {
+        val suspicious = EdrTriggerPolicy.shouldAlert(op, true, importance, interactive)
+        val sensor = when (op) {
+            EdrTriggerPolicy.OP_CAMERA -> SecuritySensor.CAMERA
+            EdrTriggerPolicy.OP_RECORD_AUDIO -> SecuritySensor.MICROPHONE
+            else -> return
+        }
+        SecurityEventLog.record(
+            this,
+            SecurityEventLogEntry(
+                timestampMillis = System.currentTimeMillis(),
+                packageName = packageName,
+                sensor = sensor,
+                appForeground = if (importance == EdrTriggerPolicy.IMPORTANCE_UNKNOWN) {
+                    null
+                } else {
+                    importance == EdrTriggerPolicy.IMPORTANCE_FOREGROUND
+                },
+                screenInteractive = interactive,
+                suspicious = suspicious
+            )
+        )
+        if (!suspicious) {
             Log.i(
                 EdrTriggerPolicy.TAG,
                 "Foreground ${EdrTriggerPolicy.sensorLabel(op)} use by $packageName (ignored)"

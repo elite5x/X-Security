@@ -7,3 +7,6 @@ dist/
 *.pem
 *.keystore
 *.jks
+
+# Temporary source/reference downloads; package reviewed assets explicitly instead.
+/dropbox/

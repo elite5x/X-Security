@@ -1,7 +1,7 @@
 # X-Security — PR dogrulama hatti (v23, C-1).
 #
 # Tetikleyici: SADECE pull_request (main hedefli).
-# Yaptigi: JVM unit testleri, Android 35 YARA-X JNI instrumentation + Lint.
+# Yaptigi: JVM unit testleri, Android 35 YARA-X/GökX instrumentation + Lint.
 # Yapmadigi: secret okumaz (`secrets.*` referansi YOK), imzalama yapmaz,
 #   release yayinlamaz, dala push yapmaz. GITHUB_TOKEN salt-okunur.
 #
@@ -84,7 +84,7 @@ jobs:
       - name: Build app and instrumentation test APK with YARA-X JNI
         run: ./gradlew --no-daemon :app:assembleStandardDebug :app:assembleStandardDebugAndroidTest
 
-      - name: Run YARA-X JNI instrumentation tests on Android 35
+      - name: Run YARA-X and GökX instrumentation tests on Android 35
         run: |
           set -euo pipefail
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
@@ -106,7 +106,12 @@ jobs:
             wait "$emulator_pid" >/dev/null 2>&1 || true
           }
           trap cleanup EXIT
-          timeout 300 "$ADB" wait-for-device
+          if ! timeout 300 "$ADB" wait-for-device; then
+            cat "$RUNNER_TEMP/yara-x-emulator.log"
+            "$ADB" devices -l || true
+            echo "Android emulator did not become available to adb" >&2
+            exit 1
+          fi
           booted=false
           for _ in $(seq 1 120); do
             if [ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
@@ -123,6 +128,8 @@ jobs:
           "$ADB" shell input keyevent 82 || true
           ./gradlew --no-daemon :app:connectedStandardDebugAndroidTest \
             -Pandroid.testInstrumentationRunnerArguments.class=org.xsecurity.scanner.yara.YaraNativeModifierTest
+          ./gradlew --no-daemon :app:connectedStandardDebugAndroidTest \
+            -Pandroid.testInstrumentationRunnerArguments.class=org.xsecurity.scanner.gokx.GokXOnnxSmokeTest
 
       - name: Report failed test names
         # Kirmizi CI'da basarisiz testin ADINI annotation olarak yazar (ALI-18:

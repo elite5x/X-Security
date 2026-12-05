@@ -61,7 +61,9 @@ import org.xsecurity.scanner.data.ScanHistoryStore.TRIGGER_FILE_PICKER
 import org.xsecurity.scanner.data.ScanHistoryStore.TRIGGER_INSTALL_SHIELD
 import org.xsecurity.scanner.data.ScanHistoryStore.TRIGGER_MANUAL
 import org.xsecurity.scanner.data.ScanHistoryType
+import org.xsecurity.scanner.securitylog.SecurityEventLogEntry
 import org.xsecurity.scanner.ui.history.LogCatViewer
+import org.xsecurity.scanner.ui.history.SecurityEventTimeline
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -77,9 +79,8 @@ import java.util.Locale
  *    temizle (onay diyalogu).
  *  - Yeni activity/nav kütüphanesi yok: ekrani [org.xsecurity.scanner.ui.MainActivity]
  *    showHistory state'iyle ciziyor.
- *  - Üstte iki sekme: "Özet (Basit Loglar)" mevcut geçmiş görünümünü aynen korur;
- *    "Gelişmiş (Canlı LogCat)" terminal benzeri canlı log akışını
- *    ([LogCatViewer]) gösterir. İmza değişmedi; çağıran koda dokunulmaz.
+ *  - Three tabs keep scan summaries, durable security events, and live LogCat separate.
+ *    The LogCat tab still shows only entries Android exposes to this ordinary app.
  */
 @Composable
 fun HistoryScreen(
@@ -88,12 +89,15 @@ fun HistoryScreen(
     onShareReport: (report: String) -> Unit,
     onClearHistory: () -> Unit,
     quarantineCount: Int = 0,
-    onOpenQuarantine: () -> Unit = {}
+    onOpenQuarantine: () -> Unit = {},
+    securityEvents: List<SecurityEventLogEntry> = emptyList(),
+    onClearSecurityEvents: () -> Unit = {}
 ) {
     var tab by remember { mutableIntStateOf(TAB_SUMMARY) }
     var filter by remember { mutableStateOf<ScanHistoryType?>(null) }
     var expandedIndex by remember { mutableIntStateOf(-1) }
     var showClearDialog by remember { mutableStateOf(false) }
+    var showSecurityClearDialog by remember { mutableStateOf(false) }
     val formatter = remember { SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()) }
 
     val filtered = remember(entries, filter) { entries.filter { entry -> filter == null || entry.type == filter } }
@@ -114,6 +118,24 @@ fun HistoryScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showClearDialog = false }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
+    }
+    if (showSecurityClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showSecurityClearDialog = false },
+            title = { Text(stringResource(R.string.security_event_clear_title)) },
+            text = { Text(stringResource(R.string.security_event_clear_body, securityEvents.size)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showSecurityClearDialog = false
+                    onClearSecurityEvents()
+                }) { Text(stringResource(R.string.security_event_clear_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSecurityClearDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
             }
         )
     }
@@ -139,8 +161,7 @@ fun HistoryScreen(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
-            // Paylaş/temizle yalnızca Özet sekmesine aittir; Gelişmiş sekmenin
-            // kendi duraklat/temizle eylemleri LogCatViewer içindedir.
+            // Each tab only exposes actions for its own independent record store.
             if (tab == TAB_SUMMARY) {
                 IconButton(onClick = {
                     if (filtered.isNotEmpty()) onShareReport(report)
@@ -158,6 +179,16 @@ fun HistoryScreen(
                         modifier = Modifier.size(22.dp)
                     )
                 }
+            } else if (tab == TAB_SECURITY) {
+                IconButton(onClick = {
+                    if (securityEvents.isNotEmpty()) showSecurityClearDialog = true
+                }) {
+                    Icon(
+                        imageVector = Icons.Filled.Delete,
+                        contentDescription = stringResource(R.string.security_event_clear),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
         }
         Spacer(modifier = Modifier.height(4.dp))
@@ -166,6 +197,11 @@ fun HistoryScreen(
                 selected = tab == TAB_SUMMARY,
                 onClick = { tab = TAB_SUMMARY },
                 text = { Text(stringResource(R.string.history_tab_summary)) }
+            )
+            Tab(
+                selected = tab == TAB_SECURITY,
+                onClick = { tab = TAB_SECURITY },
+                text = { Text(stringResource(R.string.history_tab_security)) }
             )
             Tab(
                 selected = tab == TAB_ADVANCED,
@@ -179,81 +215,83 @@ fun HistoryScreen(
             }
         }
         Spacer(modifier = Modifier.height(12.dp))
-        if (tab == TAB_ADVANCED) {
+        if (tab == TAB_SECURITY) {
+            SecurityEventTimeline(events = securityEvents, modifier = Modifier.weight(1f))
+        } else if (tab == TAB_ADVANCED) {
             LogCatViewer(modifier = Modifier.weight(1f))
         } else {
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            FilterChip(
-                selected = filter == null,
-                onClick = { filter = null; expandedIndex = -1 },
-                label = { Text(stringResource(R.string.history_filter_all)) }
-            )
-            FilterChip(
-                selected = filter == ScanHistoryType.DEVICE,
-                onClick = { filter = ScanHistoryType.DEVICE; expandedIndex = -1 },
-                label = { Text(stringResource(R.string.history_filter_device)) }
-            )
-            FilterChip(
-                selected = filter == ScanHistoryType.FILE,
-                onClick = { filter = ScanHistoryType.FILE; expandedIndex = -1 },
-                label = { Text(stringResource(R.string.history_filter_file)) }
-            )
-            FilterChip(
-                selected = filter == ScanHistoryType.INSTALL_SHIELD,
-                onClick = { filter = ScanHistoryType.INSTALL_SHIELD; expandedIndex = -1 },
-                label = { Text(stringResource(R.string.history_filter_install)) }
-            )
-            FilterChip(
-                selected = filter == ScanHistoryType.REALTIME,
-                onClick = { filter = ScanHistoryType.REALTIME; expandedIndex = -1 },
-                label = { Text(stringResource(R.string.history_filter_download)) }
-            )
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        if (filtered.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.List,
-                        contentDescription = null,
-                        modifier = Modifier.size(40.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.history_empty),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.history_empty_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                filtered.forEachIndexed { index, entry ->
-                    HistoryRow(
-                        entry = entry,
-                        expanded = index == expandedIndex,
-                        onToggle = { expandedIndex = if (expandedIndex == index) -1 else index },
-                        formatter = formatter
-                    )
+                FilterChip(
+                    selected = filter == null,
+                    onClick = { filter = null; expandedIndex = -1 },
+                    label = { Text(stringResource(R.string.history_filter_all)) }
+                )
+                FilterChip(
+                    selected = filter == ScanHistoryType.DEVICE,
+                    onClick = { filter = ScanHistoryType.DEVICE; expandedIndex = -1 },
+                    label = { Text(stringResource(R.string.history_filter_device)) }
+                )
+                FilterChip(
+                    selected = filter == ScanHistoryType.FILE,
+                    onClick = { filter = ScanHistoryType.FILE; expandedIndex = -1 },
+                    label = { Text(stringResource(R.string.history_filter_file)) }
+                )
+                FilterChip(
+                    selected = filter == ScanHistoryType.INSTALL_SHIELD,
+                    onClick = { filter = ScanHistoryType.INSTALL_SHIELD; expandedIndex = -1 },
+                    label = { Text(stringResource(R.string.history_filter_install)) }
+                )
+                FilterChip(
+                    selected = filter == ScanHistoryType.REALTIME,
+                    onClick = { filter = ScanHistoryType.REALTIME; expandedIndex = -1 },
+                    label = { Text(stringResource(R.string.history_filter_download)) }
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            if (filtered.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.List,
+                            contentDescription = null,
+                            modifier = Modifier.size(40.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.history_empty),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.history_empty_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    filtered.forEachIndexed { index, entry ->
+                        HistoryRow(
+                            entry = entry,
+                            expanded = index == expandedIndex,
+                            onToggle = { expandedIndex = if (expandedIndex == index) -1 else index },
+                            formatter = formatter
+                        )
+                    }
                 }
             }
-        }
         } // else (Özet sekmesi)
     }
 }
@@ -381,6 +419,14 @@ private fun HistoryDetail(entry: ScanHistoryEntry, formatter: SimpleDateFormat) 
                 ),
                 value = formatBytes(entry.bytesScanned)
             )
+        }
+        entry.gokxAssessment?.let { assessment ->
+            Text(
+                text = stringResource(R.string.gokx_title),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            GokXDiagnosticContent(assessment)
         }
         if (entry.threats.isNotEmpty()) {
             Text(
@@ -540,4 +586,5 @@ private fun buildReport(entries: List<ScanHistoryEntry>, formatter: SimpleDateFo
 private const val MAX_DETAIL_WARNINGS = 6
 private const val MAX_REPORT_LINES = 20
 private const val TAB_SUMMARY = 0
-private const val TAB_ADVANCED = 1
+private const val TAB_SECURITY = 1
+private const val TAB_ADVANCED = 2

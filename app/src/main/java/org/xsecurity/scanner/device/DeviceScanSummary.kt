@@ -1,5 +1,6 @@
 package org.xsecurity.scanner.device
 
+import org.xsecurity.scanner.engine.GokXAssessment
 import org.xsecurity.scanner.engine.ScanResult
 import org.xsecurity.scanner.engine.ScanStatus
 import org.xsecurity.scanner.engine.ThreatClassification
@@ -33,7 +34,9 @@ data class AppScanEntry(
      * ALI-18 EK-2: uygulamanin en az bir APK'si kismi tarandi. Eski
      * onbelleklerde yoktur -> `false`.
      */
-    val partialScan: Boolean = false
+    val partialScan: Boolean = false,
+    /** Advisory model diagnostic only; never included in [threats] or verdict policy. */
+    val gokxAssessment: GokXAssessment? = null
 ) {
     val hasFindings: Boolean get() = threats.isNotEmpty()
     val actionableThreats: List<ThreatMatch> get() = ThreatClassification.actionableThreats(threats)
@@ -82,7 +85,8 @@ object DeviceScanSummary {
             // "no action" treatment instead of a Remove button.
             isSystemPackage = app.isSystem || app.isUpdatedSystem,
             partialScan = results.any { it.partialScan } ||
-                (failed.isNotEmpty() && results.any { it.isComplete })
+                (failed.isNotEmpty() && results.any { it.isComplete }),
+            gokxAssessment = GokXAssessment.aggregate(results.mapNotNull { it.gokxAssessment })
         )
     }
 
@@ -128,7 +132,8 @@ object DeviceScanSummary {
             engineWarnings = warnings,
             errorMessage = errorMessage,
             // Any unreadable target means the device-wide result has incomplete coverage.
-            partialScan = entries.any { it.partialScan || it.isFailed }
+            partialScan = entries.any { it.partialScan || it.isFailed },
+            gokxAssessment = GokXAssessment.aggregate(entries.mapNotNull { it.gokxAssessment })
         )
     }
 

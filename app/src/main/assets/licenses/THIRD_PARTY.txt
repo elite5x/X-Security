@@ -8,3 +8,11 @@ X-Security bundles the following native YARA components:
 The exact source revisions are pinned by the Git submodule commits in this
 repository. The JNI wrapper's Cargo.lock also pins its Rust dependencies; their
 license metadata and notices are available from the corresponding crates.
+
+- ONNX Runtime Android 1.20.1 is pinned for the optional GökX inference path;
+  see ONNXRUNTIME-LICENSE.txt for the upstream project MIT notice. The exact Android
+  AAR's embedded third-party notices, minSdk metadata, and merged manifest have not
+  yet been verified from the artifact. Recheck them before shipping or upgrading it.
+- GökX is a first-party model according to maintainer-supplied provenance; its
+  model-specific license and redistribution terms are not included with the artifact.
+  See GOKX-MODEL-NOTICE.txt before public release.
