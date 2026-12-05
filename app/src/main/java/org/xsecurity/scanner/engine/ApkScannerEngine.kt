@@ -229,6 +229,26 @@ class ApkScannerEngine private constructor(
             totalUnits += notes.plannedBytes
             reportWarnings += notes.problems
             if (notes.problems.isNotEmpty()) zipProblems = true
+            if (notes.zipOpenFailed) {
+                val dexAnalysis = runCatching { DexHeaderAnalyzer.analyze(target) }.getOrNull()
+                if (dexAnalysis == null) {
+                    reportWarnings += "Raw DEX-header analysis could not be completed."
+                } else {
+                    if (dexAnalysis.headers.isEmpty()) {
+                        reportWarnings += "Raw DEX-header analysis found no DEX magic in " +
+                            "${dexAnalysis.scannedBytes} scanned bytes."
+                    } else {
+                        reportWarnings += dexAnalysis.headers.take(5).map { it.summary() }
+                        if (dexAnalysis.headers.size > 5) {
+                            reportWarnings += "Raw DEX-header analysis found ${dexAnalysis.headers.size} headers; " +
+                                "only the first 5 are shown."
+                        }
+                    }
+                    if (dexAnalysis.truncated) {
+                        reportWarnings += "Raw DEX-header analysis reached its byte/header limit; results may be incomplete."
+                    }
+                }
+            }
 
             yaraOutcome = yaraScanner.matchBundle(
                 compiled = yaraCompiled,

@@ -37,7 +37,9 @@ object ApkContentScanner {
     class Notes(
         val entries: Int,
         val plannedBytes: Long,
-        val problems: List<String>
+        val problems: List<String>,
+        /** True only when a ZIP-looking file's central directory could not be opened. */
+        val zipOpenFailed: Boolean = false
     )
 
     /**
@@ -151,12 +153,13 @@ object ApkContentScanner {
                     listOf(
                         "APK content could not be opened (invalid ZIP); only raw bytes were scanned" +
                             " (${error.message ?: error.javaClass.simpleName})."
-                    )
+                    ),
+                    zipOpenFailed = true
                 )
             )
         }
 
-        try {
+        val prepared = try {
             // ALI-18 review: merkez dizin bellekte tumden listelenmez; tek geciste
             // en iyi ilk-N (oncelik, sira) adayi tutulur, bellek en fazla
             // maxEntries ZipEntry referansi tutar. Uretim kosullarinda (genis
@@ -197,7 +200,7 @@ object ApkContentScanner {
             val problems = ArrayList<String>()
             var planned = 0L
             var skippedBudget = 0
-            var skippedCount = overflow
+            val skippedCount = overflow
 
             for (entry in ordered) {
                 val size = entry.size // -1 = bildirilmemis
@@ -230,7 +233,25 @@ object ApkContentScanner {
                 problems += "ZIP content scan skipped $skippedCount entry(ies) above the entry-count limit ($maxEntries)."
             }
 
-            return block(chosen, Notes(chosen.size, planned, problems))
+            chosen to Notes(chosen.size, planned, problems)
+        } catch (error: Throwable) {
+            runCatching { zip.close() }
+            return block(
+                emptyList(),
+                Notes(
+                    0,
+                    0L,
+                    listOf(
+                        "APK content could not be opened (invalid ZIP central directory); " +
+                            "only raw bytes were scanned (${error.message ?: error.javaClass.simpleName})."
+                    ),
+                    zipOpenFailed = true
+                )
+            )
+        }
+
+        return try {
+            block(prepared.first, prepared.second)
         } finally {
             runCatching { zip.close() }
         }

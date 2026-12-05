@@ -15,12 +15,13 @@ import java.io.File
  *  - `\xNN` kacis iceren stringler
  *  ya tamamen kayboluyor ya da bozuk kalip uretiyordu. Artik karakter duzeyinde,
  *  string/regex/yorum ayriminda bir gezginle parse ediliyor; regex/XOR/base64/fullword
- *  bildirimleri YARA-X'in native matcher'ina aktariliyor. Cozumlenemeyen her sey
+ *  bildirimleri ve `uint8`/`uint16`/`uint32` kosullari YARA-X'in native matcher'ina aktariliyor. Cozumlenemeyen her sey
  *  sayacla raporlaniyor (sessiz eleme yok).
  */
 class YaraRuleParser(
     private val maxSourceBytes: Long = DEFAULT_MAX_SOURCE_BYTES
 ) {
+    private val nativeIntegerReadPattern = Regex("\\buint(?:8|16|32)\\s*\\(", RegexOption.IGNORE_CASE)
 
     fun parse(ruleFile: File): YaraRuleSet {
         if (!ruleFile.isFile) {
@@ -188,12 +189,14 @@ class YaraRuleParser(
                 "condition: ${condition.error ?: "unsupported syntax"}; rule disabled"
             )
         val declaredIdentifiers = stringsOutcome.strings.map { it.identifier }.toSet()
-        val unknownIdentifiers = undefinedConditionIdentifiers(parsedCondition, declaredIdentifiers)
-        if (unknownIdentifiers.isNotEmpty()) {
-            return RuleOutcome.Failed(
-                name,
-                "condition: references undefined string identifier(s): ${unknownIdentifiers.take(3).joinToString(", ")}"
-            )
+        if (condition.nativeCondition == null) {
+            val unknownIdentifiers = undefinedConditionIdentifiers(parsedCondition, declaredIdentifiers)
+            if (unknownIdentifiers.isNotEmpty()) {
+                return RuleOutcome.Failed(
+                    name,
+                    "condition: references undefined string identifier(s): ${unknownIdentifiers.take(3).joinToString(", ")}"
+                )
+            }
         }
         val rule = YaraRule(
             name = name,
@@ -202,6 +205,8 @@ class YaraRuleParser(
             approximateCondition = false,
             description = description,
             nativeStringSection = stringsOutcome.nativeStringSection
+                ?: stringsSection.takeIf { condition.nativeCondition != null },
+            nativeCondition = condition.nativeCondition
         )
         return RuleOutcome.Ok(rule, stringsOutcome.unsupported)
     }
@@ -352,9 +357,19 @@ class YaraRuleParser(
 
     // --- condition: bolumu -------------------------------------------------
 
-    internal class ConditionOutcome(val condition: YaraCondition?, val error: String?)
+    internal class ConditionOutcome(
+        val condition: YaraCondition?,
+        val error: String?,
+        val nativeCondition: String? = null
+    )
 
     internal fun parseCondition(section: String): ConditionOutcome {
+        if (nativeIntegerReadPattern.containsMatchIn(section)) {
+            // Keep the complete source expression. In particular, do not discard the other
+            // half of `uint16(0) == ... and $a` or try to emulate it with a string-only AST.
+            return ConditionOutcome(YaraCondition.NativeOnly, null, section.trim())
+        }
+
         val tokens = tokenize(section)
         if (tokens.isEmpty()) return unsupportedCondition(tokens)
 
@@ -459,6 +474,7 @@ class YaraRuleParser(
         YaraCondition.AnyOfThem,
         YaraCondition.AllOfThem,
         YaraCondition.NoneOfThem,
+        YaraCondition.NativeOnly,
         YaraCondition.Never,
         is YaraCondition.CountOfThem -> emptySet()
         is YaraCondition.OfThem -> condition.selectors.filter { selector ->

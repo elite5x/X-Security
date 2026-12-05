@@ -13,8 +13,10 @@ class YaraRule(
     val approximateCondition: Boolean = false,
     /** Kuralin `meta:` bolumunden alinan `description` varsa. */
     val description: String? = null,
-    /** Original strings section for YARA-X when a modifier needs native matching. */
-    val nativeStringSection: String? = null
+    /** Original strings section for YARA-X when a modifier or condition needs native matching. */
+    val nativeStringSection: String? = null,
+    /** Exact condition source for expressions evaluated by YARA-X instead of the Kotlin subset. */
+    val nativeCondition: String? = null
 ) {
     val stringIdentifiers: Set<String> = strings.map { it.identifier }.toSet()
 }

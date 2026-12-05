@@ -68,6 +68,39 @@ class YaraNativeModifierTest {
     }
 
     @Test
+    fun uintIntegerHelpersAreEvaluatedByTheFullNativeCondition() {
+        val rule = """
+            rule IntegerHeader {
+                strings:
+                    ${'$'}marker = "native-integer-header"
+                condition:
+                    uint8(0) == 0x41 and uint16(1) == 0x0302 and
+                    uint32(3) == 0x07060504 and ${'$'}marker
+            }
+        """.trimIndent()
+        val prefix = byteArrayOf(0x41, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07)
+        val matching = prefix + "native-integer-header".toByteArray()
+        val nonmatching = prefix.copyOf().also { it[0] = 0x42 } + "native-integer-header".toByteArray()
+
+        assertRuleMatch(rule, matching, expected = true)
+        assertRuleMatch(rule, nonmatching, expected = false)
+    }
+
+    @Test
+    fun integerReadConditionCanMatchWithoutAnyStringMatch() {
+        val rule = """
+            rule IntegerOnly {
+                strings:
+                    ${'$'}unused = "not-present"
+                condition:
+                    uint16(0) == 0x0201
+            }
+        """.trimIndent()
+        assertRuleMatch(rule, byteArrayOf(0x01, 0x02), expected = true)
+        assertRuleMatch(rule, byteArrayOf(0x02, 0x01), expected = false)
+    }
+
+    @Test
     fun nativeNegativeConditionEvaluatesWhenNoStringMatches() {
         val rule = """
             rule NativeNegative {
