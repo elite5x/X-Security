@@ -171,7 +171,7 @@ dependencies {
     implementation(project(":yarax_android"))
     // Optional CPU ONNX Runtime. Keep this version pinned until its Android AAR's
     // minSdk, merged manifest, and device behavior have been verified in CI.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.1")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.work:work-runtime-ktx:2.9.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.3")

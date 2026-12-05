@@ -19,11 +19,11 @@ not as an LLM or chat model.
 
 ## Runtime and scan flow
 
-- `com.microsoft.onnxruntime:onnxruntime-android:1.20.1` is the pinned CPU runtime.
-  Upstream documentation describes Android CPU builds for older API levels, but this
-  workspace could not inspect the published 1.20.1 AAR or run Gradle; its exact minSdk
-  and API 26 behavior therefore remain unverified. Do not treat API 26 compatibility as
-  certified until the AAR manifest and an API 26 device/emulator smoke test pass.
+- `com.microsoft.onnxruntime:onnxruntime-android:1.20.0` is the pinned CPU runtime;
+  GitHub CI confirmed this Maven artifact resolves. Upstream documentation describes
+  Android CPU builds for older API levels, but the exact 1.20.0 AAR manifest/minSdk and
+  API 26 behavior have not yet been inspected or device-tested. Do not treat API 26
+  compatibility as certified until the AAR and API 26 emulator/device smoke test pass.
 - The GökX Kotlin path makes no network request and declares no new Android permission.
   The app's existing network permission remains for its separately documented signed
   OTA channel. Upstream documents that telemetry-enabled Android AARs may add network
@@ -34,7 +34,7 @@ not as an LLM or chat model.
   telemetry before session creation; an instrumented test rejects any merged component
   from `ai.onnxruntime`. The actual merged manifest still needs inspection before release.
   ONNX Runtime's v1.29 release notes later introduced POSIX telemetry support for Android
-  builds when enabled; do not upgrade past pinned 1.20.1 without rechecking its build flags,
+  builds when enabled; do not upgrade beyond the pinned 1.20.0 without rechecking its build flags,
   native code, manifest, and device behavior
   ([release notes](https://github.com/microsoft/onnxruntime/releases/tag/v1.29.0)).
 - GökX is opt-in in **Settings** and is off by default. When enabled, it runs after the
@@ -84,7 +84,7 @@ coverage; no broader visibility is claimed.
 
 The upstream ONNX Runtime MIT notice is in
 `app/src/main/assets/licenses/ONNXRUNTIME-LICENSE.txt`. This is not a completed
-artifact-level license review: the exact Android 1.20.1 AAR and its bundled third-party
+artifact-level license review: the exact Android 1.20.0 AAR and its bundled third-party
 notices were not available for inspection in this workspace. Verify them before
 redistribution or any runtime upgrade; see `THIRD_PARTY.txt`.
 
