@@ -4,6 +4,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import android.content.Context
 import android.content.pm.PackageManager
+import org.junit.Assert.assertEquals
+import org.xsecurity.scanner.engine.GokXAssessment
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,6 +39,7 @@ class GokXOnnxSmokeTest {
         repeat(96) { vector.setObserved(it, 0f) }
 
         GokXOnnxEngine.create(context).use { engine ->
+            assertEquals(GokXAssessment.MODEL_SHA256, engine.modelSha256)
             val rawMse = engine.reconstructionMse(vector)
             assertTrue(rawMse.isFinite())
             assertTrue(rawMse >= 0f)

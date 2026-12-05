@@ -6,9 +6,13 @@ The maintainer supplied the INT8 ONNX model and states that GökX was built for 
 by a new Arena.ai session and is owned by Arena.ai. That provenance is recorded as a
 maintainer statement, not an independent legal audit. The bundled file is
 `app/src/main/assets/models/gokx_autoencoder_int8.onnx` (14,319 bytes; SHA-256:
-`6be67ecdd73d5985aaf1245e5d60db3edb58f3324ec9cdd34d1d10fb55f6fb5c`); the app verifies
-its pinned size and SHA-256 before creating an ONNX Runtime session. A FP32 companion was
-also examined but is not bundled in this pilot.
+`6be67ecdd73d5985aaf1245e5d60db3edb58f3324ec9cdd34d1d10fb55f6fb5c`). Release variants
+require the pinned size and SHA-256 before creating an ONNX Runtime session. The explicit
+`BuildConfig.BUILD_DEBUG` flag is true only for debug variants (including their unit and
+instrumentation tests), which may bypass that SHA-256 pin for model development; every
+variant still enforces the pinned 14,319-byte length, the 30 MiB maximum, and the ONNX
+input/output interface. A FP32 companion was also examined but is
+not bundled in this pilot.
 
 The ONNX graph was checked with ONNX 1.17 and executed with ONNX Runtime CPU 1.20.1.
 It has one float input named `input`, shape `[batch, 96]`, and one float output named

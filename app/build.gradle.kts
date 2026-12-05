@@ -76,6 +76,8 @@ android {
 
     buildTypes {
         release {
+            // Model hash/signature bypass is impossible in release variants.
+            buildConfigField("boolean", "BUILD_DEBUG", "false")
             // R8 bilincli olarak kapali: obfus-kasyon burada guvenlik saglamaz ve
             // dogrulanmamis bir optimizasyon tarama davranisini degistirebilir.
             // Boyutlari kucultmek isterseniz once `app/proguard-rules.pro` icindeki
@@ -97,6 +99,7 @@ android {
             }
         }
         debug {
+            buildConfigField("boolean", "BUILD_DEBUG", "true")
             isMinifyEnabled = false
         }
     }

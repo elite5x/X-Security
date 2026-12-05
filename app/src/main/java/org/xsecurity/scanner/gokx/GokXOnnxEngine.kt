@@ -4,6 +4,7 @@ import android.content.Context
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import org.xsecurity.scanner.BuildConfig
 import org.xsecurity.scanner.engine.GokXAssessment
 import java.io.File
 import java.io.FileInputStream
@@ -16,7 +17,8 @@ import java.security.MessageDigest
 /** CPU-only ONNX Runtime wrapper for the bundled, hash-pinned GökX INT8 model. */
 internal class GokXOnnxEngine private constructor(
     private val environment: OrtEnvironment,
-    private val session: OrtSession
+    private val session: OrtSession,
+    val modelSha256: String
 ) : AutoCloseable {
     private val inferenceLock = Any()
     @Volatile
@@ -70,15 +72,20 @@ internal class GokXOnnxEngine private constructor(
         const val MODEL_ASSET = "models/gokx_autoencoder_int8.onnx"
         private const val MODEL_FILE = "gokx_autoencoder_int8.onnx"
         private const val EXPECTED_BYTES = 14_319L
-        private const val MAX_MODEL_BYTES = 30L * 1024L * 1024L
+        internal const val MAX_MODEL_BYTES = 30L * 1024L * 1024L
         private const val FEATURE_COUNT = 96
         private const val INPUT_NAME = "input"
         private const val OUTPUT_NAME = "reconstructed"
         private const val INTRA_OP_THREADS = 2
 
+        internal fun modelSha256ForCache(context: Context): String? = runCatching {
+            sha256(resolveBundledModel(context.applicationContext))
+        }.getOrNull()
+
         fun create(context: Context): GokXOnnxEngine {
             val appContext = context.applicationContext
             val modelFile = resolveBundledModel(appContext)
+            val modelSha256 = sha256(modelFile)
             val environment = OrtEnvironment.getEnvironment()
             // GökX is strictly local. Suppress non-essential runtime telemetry before
             // creating an inference session; the manifest also removes the AAR initializer.
@@ -94,7 +101,7 @@ internal class GokXOnnxEngine private constructor(
                     session.close()
                     throw IllegalStateException("GökX model interface does not match the pinned schema")
                 }
-                return GokXOnnxEngine(environment, session)
+                return GokXOnnxEngine(environment, session, modelSha256)
             } finally {
                 options.close()
             }
@@ -105,8 +112,9 @@ internal class GokXOnnxEngine private constructor(
             if (!directory.isDirectory && !directory.mkdirs()) {
                 throw IllegalStateException("GökX model storage is unavailable")
             }
+            val allowHashMismatch = BuildConfig.BUILD_DEBUG
             val target = File(directory, MODEL_FILE)
-            if (target.isFile && target.length() == EXPECTED_BYTES && sha256(target) == GokXAssessment.MODEL_SHA256) {
+            if (target.isFile && modelPassesIntegrityPolicy(target, allowHashMismatch)) {
                 return target
             }
 
@@ -121,15 +129,15 @@ internal class GokXOnnxEngine private constructor(
                             if (count < 0) break
                             if (count == 0) continue
                             copied += count
-                            if (copied > MAX_MODEL_BYTES || copied > EXPECTED_BYTES) {
-                                throw IllegalStateException("GökX asset exceeds its pinned size")
+                            if (copied > MAX_MODEL_BYTES) {
+                                throw IllegalStateException("GökX asset exceeds the maximum model size")
                             }
                             output.write(buffer, 0, count)
                         }
                         output.fd.sync()
                     }
                 }
-                if (temporary.length() != EXPECTED_BYTES || sha256(temporary) != GokXAssessment.MODEL_SHA256) {
+                if (!modelPassesIntegrityPolicy(temporary, allowHashMismatch)) {
                     throw IllegalStateException("GökX model integrity check failed")
                 }
                 if (target.exists() && !target.delete()) {
@@ -139,7 +147,7 @@ internal class GokXOnnxEngine private constructor(
                     temporary.copyTo(target, overwrite = true)
                     temporary.delete()
                 }
-                if (target.length() != EXPECTED_BYTES || sha256(target) != GokXAssessment.MODEL_SHA256) {
+                if (!modelPassesIntegrityPolicy(target, allowHashMismatch)) {
                     target.delete()
                     throw IllegalStateException("GökX model integrity check failed after copy")
                 }
@@ -147,6 +155,15 @@ internal class GokXOnnxEngine private constructor(
             } finally {
                 if (temporary.exists()) temporary.delete()
             }
+        }
+
+        /**
+         * Debug/test builds may use different model bytes, but must retain the pinned length
+         * and maximum-size bound. Release builds additionally require the pinned SHA-256.
+         */
+        internal fun modelPassesIntegrityPolicy(file: File, allowHashMismatch: Boolean): Boolean {
+            if (!file.isFile || file.length() != EXPECTED_BYTES || file.length() > MAX_MODEL_BYTES) return false
+            return allowHashMismatch || sha256(file) == GokXAssessment.MODEL_SHA256
         }
 
         private fun sha256(file: File): String {

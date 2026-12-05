@@ -44,12 +44,14 @@ internal object GokXScanAnalyzer {
         if (!GokXSettings.isEnabled(context)) return signatureResult
 
         val assessment = try {
-            val rawMse = GokXOnnxRuntime.get(context.applicationContext).reconstructionMse(vector)
+            val engine = GokXOnnxRuntime.get(context.applicationContext)
+            val rawMse = engine.reconstructionMse(vector)
             GokXAssessment(
                 status = GokXAssessment.Status.UNCALIBRATED,
                 rawMse = rawMse,
                 observedFeatureCount = vector.observedFeatureCount,
-                evaluatedApkCount = 1
+                evaluatedApkCount = 1,
+                modelSha256 = engine.modelSha256
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
