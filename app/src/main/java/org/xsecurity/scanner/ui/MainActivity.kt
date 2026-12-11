@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.xsecurity.scanner.R
@@ -493,6 +494,8 @@ class MainActivity : ComponentActivity() {
             BehavioralEdrService.stop(this)
         }
         protectionRunning = RealtimeProtectionService.running
+        refreshEdrSnapshot()
+        scheduleEdrSnapshotRefresh()
     }
 
     /** Izin/servis durumunu yeniden oku; izin yeni verildiyse servisi baslat. */
@@ -507,6 +510,8 @@ class MainActivity : ComponentActivity() {
             BehavioralEdrService.start(this)
         }
         protectionRunning = RealtimeProtectionService.running
+        refreshEdrSnapshot()
+        scheduleEdrSnapshotRefresh()
     }
 
     /** Neden-gerekli diyalogu onaylandi: API 30+ sistem ayari, altinda runtime izni. */
@@ -538,6 +543,16 @@ class MainActivity : ComponentActivity() {
     /** EDR karti icin anlik durum (ayar donuslerinde tazelenir). */
     private fun refreshEdrSnapshot() {
         edrSnapshot = EdrStatus.snapshot(this)
+    }
+
+    /** Service start/stop is asynchronous; refresh after its lifecycle callback has settled. */
+    private fun scheduleEdrSnapshotRefresh() {
+        lifecycleScope.launch {
+            delay(250L)
+            refreshEdrSnapshot()
+            delay(750L)
+            refreshEdrSnapshot()
+        }
     }
 
     private fun refreshAutopilotStatus() {

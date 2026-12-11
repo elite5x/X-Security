@@ -39,6 +39,23 @@ class GokXAssessmentTest {
     }
 
     @Test
+    fun aggregatedUnavailableInputsPreserveOnlyTheSanitizedDiagnosticCode() {
+        val unavailable = GokXAssessment(
+            status = GokXAssessment.Status.UNAVAILABLE,
+            skippedApkCount = 1,
+            diagnosticCode = GokXAssessment.DiagnosticCode.NATIVE_RUNTIME_UNAVAILABLE
+        )
+
+        val aggregate = requireNotNull(GokXAssessment.aggregate(listOf(unavailable)))
+
+        assertEquals(GokXAssessment.Status.UNAVAILABLE, aggregate.status)
+        assertEquals(
+            GokXAssessment.DiagnosticCode.NATIVE_RUNTIME_UNAVAILABLE,
+            aggregate.diagnosticCode
+        )
+    }
+
+    @Test
     fun emptyAndUnavailableInputsDoNotCreateScores() {
         assertNull(GokXAssessment.aggregate(emptyList()))
         val unavailable = requireNotNull(

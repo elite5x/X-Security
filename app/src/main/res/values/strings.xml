@@ -48,8 +48,14 @@
 
     <string name="engine_title">Engine and signatures</string>
     <string name="engine_not_loaded">No signature database was loaded. Pick a rules or database file below.</string>
+    <string name="engine_load_error_details">Engine load details</string>
     <string name="engine_yara_rules">YARA rules</string>
     <string name="engine_yara_patterns">YARA patterns</string>
+    <string name="engine_yarax_native_rules">YARA-X native rules</string>
+    <string name="engine_yarax_not_required">Not required by the loaded rules</string>
+    <string name="engine_yarax_ready">%1$d of %2$d compiled; JNI initialized</string>
+    <string name="engine_yarax_partial">%1$d of %2$d compiled; check the failure details</string>
+    <string name="engine_yarax_failure_details">YARA-X native rule initialization/compilation details</string>
     <string name="engine_clam_signatures">ClamAV signatures</string>
     <string name="engine_hash_signatures">ClamAV hash signatures</string>
     <string name="engine_pick_yara">Pick .yar</string>
@@ -289,6 +295,24 @@
     <string name="logcat_empty">No matching log lines yet. Logs appear here while the app scans or updates.</string>
     <string name="logcat_lines">%1$d lines</string>
     <string name="logcat_error">Log reader unavailable: %1$s</string>
+    <string name="edr_diagnostics_title">Saved EDR lifecycle diagnostics (%1$d)</string>
+    <string name="edr_diagnostics_empty">No EDR lifecycle events saved yet. This local history records service state, not device-wide app activity.</string>
+    <string name="edr_diag_service_started">Behavior service entered foreground.</string>
+    <string name="edr_diag_foreground_start_failed">Behavior service could not enter foreground and stopped.</string>
+    <string name="edr_diag_start_request_failed">Android blocked the behavior service start request.</string>
+    <string name="edr_diag_service_stopped">Behavior service stopped.</string>
+    <string name="edr_diag_service_timeout">Android stopped the data-sync foreground service after its time limit.</string>
+    <string name="edr_diag_boot_deferred_android_15">Android 15 blocks starting this data-sync foreground service during boot; open X-Security to resume it.</string>
+    <string name="edr_diag_appops_unsupported_api">AppOps active-event monitoring requires Android 11 or later.</string>
+    <string name="edr_diag_appops_manager_unavailable">Android AppOps service is unavailable.</string>
+    <string name="edr_diag_appops_listener_started">AppOps listener registered; ordinary installs may only see events exposed to X-Security.</string>
+    <string name="edr_diag_appops_listener_start_failed">AppOps listener registration failed.</string>
+    <string name="edr_diag_appops_listener_stopped">AppOps listener stopped.</string>
+    <string name="edr_diag_appops_event_observed">An AppOps camera/microphone callback arrived; package details were not saved.</string>
+    <string name="edr_diag_accessibility_connected">Accessibility overlay monitor connected.</string>
+    <string name="edr_diag_accessibility_event_observed">A non-trusted accessibility window event arrived; package details were not saved.</string>
+    <string name="edr_diag_accessibility_interrupted">Accessibility overlay monitor was interrupted.</string>
+    <string name="edr_diag_accessibility_destroyed">Accessibility overlay monitor disconnected.</string>
 
     <!-- Rootless behavioral EDR -->
     <string name="edr_service_channel_name">Behavioral monitor</string>
@@ -354,6 +378,8 @@
     <string name="edr_card_open_accessibility">Open Accessibility settings</string>
     <string name="edr_card_alerts">%1$d locally recorded alert(s) in the last 24 hours</string>
     <string name="edr_card_no_alerts">No locally recorded alerts in the last 24 hours; this does not prove no suspicious activity occurred.</string>
+    <string name="edr_card_diagnostics_hint">Service, AppOps, and accessibility lifecycle events are saved locally without package names. Open History’s Advanced tab to view them.</string>
+    <string name="edr_card_open_diagnostics">Open history</string>
 
     <!-- Privacy Advisor -->
     <string name="privacy_title">Privacy Advisor</string>
@@ -614,11 +640,15 @@
     <string name="gokx_settings_toggle">Run GökX during APK scans</string>
     <string name="gokx_settings_toggle_desc">When enabled, it runs after file/device scans and the existing install scan if that protection is enabled. Off by default.</string>
     <string name="gokx_title">GökX model diagnostic</string>
+    <string name="gokx_no_result">No GökX result is attached yet. It is opt-in (off by default) and runs after a complete scan of a supported APK; enable it in Settings, then scan again.</string>
     <string name="gokx_mse">Raw reconstruction error: %1$s</string>
     <string name="gokx_coverage">Observed input dimensions: %1$d / %2$d</string>
     <string name="gokx_apk_counts">APK inputs evaluated: %1$d · skipped: %2$d</string>
     <string name="gokx_not_a_verdict">Diagnostic only—not a probability or malware verdict. The feature map and threshold are not validated; this result never changes scanner findings or triggers an action.</string>
     <string name="gokx_unavailable">GökX inference was unavailable. The signature-scan result is unchanged.</string>
+    <string name="gokx_native_runtime_unavailable">The ONNX native runtime could not be loaded. Verify that the model/runtime library is present for this device ABI.</string>
+    <string name="gokx_model_unavailable">The bundled model could not pass integrity checks or create an inference session.</string>
+    <string name="gokx_inference_failed">The ONNX session loaded, but inference did not complete.</string>
     <string name="gokx_unsupported">GökX did not run because this target could not be confirmed as a supported APK.</string>
     <string name="gokx_incomplete">GökX was skipped because the signature scan was incomplete.</string>
 </resources>

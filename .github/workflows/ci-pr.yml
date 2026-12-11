@@ -225,8 +225,14 @@ jobs:
           fi
           exit "$gradle_status"
 
+      - name: Test YARA-X APK verifier
+        run: python3 -m unittest discover -s tools -p 'test_verify_yarax_apk.py' -v
+
       - name: Build debug app and androidTest APKs
         run: ./gradlew --no-daemon :app:assembleStandardDebug :app:assembleStandardDebugAndroidTest
+
+      - name: Verify YARA-X JNI libraries are packaged
+        run: python3 tools/verify_yarax_apk.py app/build/outputs/apk/standard/debug/app-standard-debug.apk
 
       - name: Stage debug APKs for device testing
         run: |

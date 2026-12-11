@@ -62,12 +62,28 @@ class DefinitionsQualityTest {
     }
 
     @Test
+    fun bundledCuratedYaraRulesDoNotRequireTheNativeYaraXRuntime() {
+        val engine = ApkScannerEngine.load(
+            yaraFile = repoFile("definitions/rules.yar"),
+            clamFile = null
+        ).getOrThrow()
+
+        assertEquals(0, engine.yaraNativeRequiredRuleCount)
+        assertEquals(0, engine.yaraNativeRuleCount)
+        assertTrue(engine.yaraNativeProblems.isEmpty())
+    }
+
+    @Test
     fun curatedNdbParsesWithoutAnyLoss() {
         val database = ClamAvDatabaseParser().parse(repoFile("definitions/signatures.ndb"))
 
         assertTrue("en az 5 imza bekleniyor", database.size >= 5)
+        assertEquals("her etkin .ndb satiri yuklenmeli", database.stats.totalLines, database.stats.loaded)
         assertEquals("malformed satir olmamali", 0, database.stats.malformed)
         assertEquals("desteklenmeyen kalipli imza olmamali", 0, database.stats.unsupportedPattern)
+        assertEquals("sembolik offset sessizce atlanmamali", 0, database.stats.symbolicOffsetsIgnored)
+        assertEquals("hedef tipi filtresi yok sayilmamali", 0, database.stats.targetTypesIgnored)
+        assertTrue("kuratorluk .ndb paketi kismi olmamali", !database.stats.isPartial)
     }
 
     @Test

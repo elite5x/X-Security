@@ -238,6 +238,18 @@ jobs:
           XSEC_OTA_ALLOWED_HOSTS: "github.com,objects.githubusercontent.com,release-assets.githubusercontent.com"
         run: ./gradlew --no-daemon :app:assembleRelease
 
+      - name: Verify YARA-X JNI libraries are packaged in release APKs
+        run: |
+          set -euo pipefail
+          mapfile -t APK_PATHS < <(find app/build/outputs/apk -type f -name '*.apk' -print | sort)
+          if [ "${#APK_PATHS[@]}" -eq 0 ]; then
+            echo "Release APKs not found for YARA-X verification" >&2
+            exit 1
+          fi
+          for APK_PATH in "${APK_PATHS[@]}"; do
+            python3 tools/verify_yarax_apk.py "$APK_PATH"
+          done
+
       - name: Prepare Artifacts & Generate + Sign update.json
         env:
           NEXT_VER: ${{ steps.version.outputs.next }}
@@ -247,7 +259,8 @@ jobs:
           OTA_SIGNING_KEY_B64: ${{ secrets.XSEC_OTA_SIGNING_KEY }}
         run: |
           set -euo pipefail
-          APK_PATH=$(find app/build/outputs/apk/release/ -name "*.apk" | head -n 1)
+          APK_PATH=$(find app/build/outputs/apk -type f -path '*/standard/release/*.apk' -print -quit)
+          test -n "$APK_PATH" || { echo "Standard release APK not found" >&2; exit 1; }
           cp "$APK_PATH" X-Security.apk
 
           SHA256=$(sha256sum X-Security.apk | awk '{print $1}')

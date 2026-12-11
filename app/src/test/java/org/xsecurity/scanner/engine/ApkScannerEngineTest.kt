@@ -83,6 +83,83 @@ class ApkScannerEngineTest {
     }
 
     @Test
+    fun simpleKotlinSupportedRulesDoNotRequireYaraXInitialization() {
+        val yara = fileWith(
+            ".yar",
+            "rule Basic { strings: ${'$'}a = \"ASCII_ONLY\" condition: any of them }"
+        )
+        val engine = ApkScannerEngine.load(yaraFile = yara, clamFile = null).getOrThrow()
+
+        assertEquals(0, engine.yaraNativeRequiredRuleCount)
+        assertEquals(0, engine.yaraNativeRuleCount)
+        assertTrue(engine.yaraNativeProblems.isEmpty())
+    }
+
+    @Test
+    fun clamAvLayerRunsWithoutAnyYaraRules() {
+        val clam = fileWith(".ndb", "ClamOnly:0:*:434C414D")
+        val engine = ApkScannerEngine.load(yaraFile = null, clamFile = clam).getOrThrow()
+
+        val result = engine.scan(fileWith(".apk", "prefix-CLAM-suffix"))
+
+        assertEquals(ScanStatus.THREATS_FOUND, result.status)
+        assertTrue(result.threats.any {
+            it.engine == ScanResult.ENGINE_CLAMAV && it.name == "ClamOnly"
+        })
+    }
+
+    @Test
+    fun partialClamDatabaseCannotProduceACompleteCleanVerdict() {
+        val yara = fileWith(
+            ".yar",
+            "rule Demo { strings: ${'$'}a = \"NEEDLE\" condition: any of them }"
+        )
+        val clam = fileWith(".ndb", "Loaded:0:*:414243\nSkipped:0:*:4142:68-\n")
+        val engine = ApkScannerEngine.load(yara, clam).getOrThrow()
+
+        val result = engine.scan(fileWith(".apk", "ordinary content"))
+
+        assertEquals(ScanStatus.CLEAN, result.status)
+        assertTrue("unsupported .ndb rows must make coverage partial", result.partialScan)
+        assertTrue(result.engineWarnings.any { it.contains("ClamAV: 1 malformed line") })
+    }
+
+    @Test
+    fun malformedClamHashRowsCannotProduceACompleteCleanVerdict() {
+        val yara = fileWith(
+            ".yar",
+            "rule Demo { strings: ${'$'}a = \"NEEDLE\" condition: any of them }"
+        )
+        val unrelatedHash = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("different content".toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val hashes = fileWith(".hsb", "not-a-hash-signature\n$unrelatedHash:17:Other.Signature\n")
+        val engine = ApkScannerEngine.load(yaraFile = yara, clamFile = null, hashFile = hashes).getOrThrow()
+
+        val result = engine.scan(fileWith(".apk", "ordinary content"))
+
+        assertEquals(ScanStatus.CLEAN, result.status)
+        assertTrue("skipped hash rows must make coverage partial", result.partialScan)
+        assertTrue(result.engineWarnings.any { it.contains("ClamAV-hash: 1 malformed line") })
+    }
+
+    @Test
+    fun entirelyInvalidClamDatabaseCannotProduceACompleteCleanVerdict() {
+        val yara = fileWith(
+            ".yar",
+            "rule Demo { strings: ${'$'}a = \"NEEDLE\" condition: any of them }"
+        )
+        val clam = fileWith(".ndb", "this is not a signature\n")
+        val engine = ApkScannerEngine.load(yara, clam).getOrThrow()
+
+        val result = engine.scan(fileWith(".apk", "ordinary content"))
+
+        assertEquals(ScanStatus.CLEAN, result.status)
+        assertTrue("a failed ClamAV layer must make coverage partial", result.partialScan)
+        assertTrue(result.engineWarnings.any { it.startsWith("ClamAV layer failed to load:") })
+    }
+
+    @Test
     fun progressIsReportedMonotonically() {
         val yara = fileWith(
             ".yar",

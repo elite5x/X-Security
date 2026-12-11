@@ -42,6 +42,29 @@ class ScanStoreCodecTest {
     }
 
     @Test
+    fun unavailableGokxDiagnosticCodeSurvivesResultPersistence() {
+        val result = ScanResult(
+            status = ScanStatus.CLEAN,
+            filePath = "/a.apk",
+            fileName = "a.apk",
+            fileSize = 10L,
+            gokxAssessment = GokXAssessment(
+                status = GokXAssessment.Status.UNAVAILABLE,
+                skippedApkCount = 1,
+                diagnosticCode = GokXAssessment.DiagnosticCode.MODEL_OR_SESSION_UNAVAILABLE
+            )
+        )
+
+        val decoded = requireNotNull(ScanStore.decode(ScanStore.encode(result)))
+
+        assertEquals(result, decoded)
+        assertEquals(
+            GokXAssessment.DiagnosticCode.MODEL_OR_SESSION_UNAVAILABLE,
+            decoded.gokxAssessment?.diagnosticCode
+        )
+    }
+
+    @Test
     fun olderResultJsonDefaultsMissingPartialFlagToFalse() {
         val decoded = requireNotNull(
             ScanStore.decode(

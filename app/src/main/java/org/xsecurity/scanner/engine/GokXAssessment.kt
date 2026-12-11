@@ -21,7 +21,9 @@ data class GokXAssessment(
     /** SHA-256 of the bundled INT8 ONNX file, for local result provenance. */
     val modelSha256: String = MODEL_SHA256,
     /** Provisional Android input mapping version used to produce this diagnostic. */
-    val featureSchema: String = FEATURE_SCHEMA
+    val featureSchema: String = FEATURE_SCHEMA,
+    /** Coarse, non-sensitive cause when inference is unavailable; never stores exception text. */
+    val diagnosticCode: DiagnosticCode? = null
 ) {
     enum class Status {
         /** Inference ran, but the feature contract/threshold is not calibrated for threat verdicts. */
@@ -34,6 +36,13 @@ data class GokXAssessment(
         INCOMPLETE_SCAN
     }
 
+    /** Stable diagnostic categories; raw exceptions, file paths, and APK metadata are not saved. */
+    enum class DiagnosticCode {
+        NATIVE_RUNTIME_UNAVAILABLE,
+        MODEL_OR_SESSION_UNAVAILABLE,
+        INFERENCE_FAILED
+    }
+
     init {
         require(observedFeatureCount in 0..totalFeatureCount)
         require(totalFeatureCount == FEATURE_COUNT)
@@ -41,6 +50,7 @@ data class GokXAssessment(
         require(featureSchema.isNotBlank() && featureSchema.length <= 64)
         require(rawMse == null || (rawMse.isFinite() && rawMse >= 0f))
         require((status == Status.UNCALIBRATED) == (rawMse != null))
+        require(diagnosticCode == null || status == Status.UNAVAILABLE)
     }
 
     companion object {
@@ -90,7 +100,10 @@ data class GokXAssessment(
                 evaluatedApkCount = evaluated,
                 skippedApkCount = skipped,
                 modelSha256 = items.first().modelSha256,
-                featureSchema = items.first().featureSchema
+                featureSchema = items.first().featureSchema,
+                diagnosticCode = items.firstOrNull {
+                    it.status == Status.UNAVAILABLE && it.diagnosticCode != null
+                }?.diagnosticCode
             )
         }
     }

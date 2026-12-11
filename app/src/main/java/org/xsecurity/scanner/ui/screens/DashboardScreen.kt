@@ -137,11 +137,20 @@ fun DashboardScreen(
         )
         EdrStatusCard(
             snapshot = edrSnapshot,
-            onOpenAccessibilitySettings = onOpenAccessibilitySettings
+            onOpenAccessibilitySettings = onOpenAccessibilitySettings,
+            onOpenDiagnostics = onOpenHistory
         )
         PrivacyCard(state = privacyState, onOpen = onOpenPrivacy)
         PhishingCard(onOpen = onOpenPhishing)
-        EngineCard(engine = state.engine, onPickYara = onPickYaraRules, onPickClam = onPickClamDatabase, onReload = onReloadEngine)
+        EngineCard(
+            engine = state.engine,
+            engineLoadError = state.message.takeIf {
+                state.engine == null && state.phase == ScanPhase.FAILED
+            },
+            onPickYara = onPickYaraRules,
+            onPickClam = onPickClamDatabase,
+            onReload = onReloadEngine
+        )
         ScanActionButton(enabled = !state.isBusy, onScanApk = onScanApk)
         Footnote()
     }
@@ -426,9 +435,16 @@ private fun ThreatsCard(result: ScanResult?) {
 
 @Composable
 private fun GokXDiagnosticCard(assessment: GokXAssessment?) {
-    if (assessment == null) return
     SectionCard(title = stringResource(R.string.gokx_title)) {
-        GokXDiagnosticContent(assessment)
+        if (assessment == null) {
+            Text(
+                text = stringResource(R.string.gokx_no_result),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            GokXDiagnosticContent(assessment)
+        }
     }
 }
 
@@ -564,6 +580,7 @@ private fun HistoryStatusChip(entry: ScanHistoryEntry) {
 @Composable
 private fun EngineCard(
     engine: EngineInfo?,
+    engineLoadError: String?,
     onPickYara: () -> Unit,
     onPickClam: () -> Unit,
     onReload: () -> Unit
@@ -575,6 +592,18 @@ private fun EngineCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error
             )
+            engineLoadError?.takeIf { it.isNotBlank() }?.let { details ->
+                Text(
+                    text = stringResource(R.string.engine_load_error_details),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.error
+                )
+                Text(
+                    text = details,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
         } else {
             InfoRow(
                 label = stringResource(R.string.engine_yara_rules),
@@ -585,6 +614,31 @@ private fun EngineCard(
                 value = engine.yaraPatterns.toString()
             )
             InfoRow(
+                label = stringResource(R.string.engine_yarax_native_rules),
+                value = when {
+                    engine.yaraNativeRequiredRuleCount == 0 ->
+                        stringResource(R.string.engine_yarax_not_required)
+                    engine.yaraNativeProblems.isEmpty() -> stringResource(
+                        R.string.engine_yarax_ready,
+                        engine.yaraNativeRuleCount,
+                        engine.yaraNativeRequiredRuleCount
+                    )
+                    else -> stringResource(
+                        R.string.engine_yarax_partial,
+                        engine.yaraNativeRuleCount,
+                        engine.yaraNativeRequiredRuleCount
+                    )
+                }
+            )
+            if (engine.yaraNativeProblems.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.engine_yarax_failure_details),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.error
+                )
+                WarningsBlock(engine.yaraNativeProblems, MaterialTheme.colorScheme.error)
+            }
+            InfoRow(
                 label = stringResource(R.string.engine_clam_signatures),
                 value = engine.clamSignatures.toString()
             )
@@ -592,8 +646,9 @@ private fun EngineCard(
                 label = stringResource(R.string.engine_hash_signatures),
                 value = engine.hashSignatures.toString()
             )
-            if (engine.warnings.isNotEmpty()) {
-                WarningsBlock(engine.warnings, MaterialTheme.colorScheme.onSurfaceVariant)
+            val nonNativeWarnings = engine.warnings.filterNot { it.contains("YARA-X", ignoreCase = true) }
+            if (nonNativeWarnings.isNotEmpty()) {
+                WarningsBlock(nonNativeWarnings, MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

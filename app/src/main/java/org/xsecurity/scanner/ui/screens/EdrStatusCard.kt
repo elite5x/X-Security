@@ -39,7 +39,8 @@ import org.xsecurity.scanner.edr.EdrStatusSnapshot
 @Composable
 fun EdrStatusCard(
     snapshot: EdrStatusSnapshot,
-    onOpenAccessibilitySettings: () -> Unit
+    onOpenAccessibilitySettings: () -> Unit,
+    onOpenDiagnostics: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -68,6 +69,14 @@ fun EdrStatusCard(
                 onOpenSettings = onOpenAccessibilitySettings
             )
             AlertsRow(count = snapshot.alertsLast24h)
+            Text(
+                text = stringResource(R.string.edr_card_diagnostics_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedButton(onClick = onOpenDiagnostics) {
+                Text(stringResource(R.string.edr_card_open_diagnostics))
+            }
         }
     }
 }
