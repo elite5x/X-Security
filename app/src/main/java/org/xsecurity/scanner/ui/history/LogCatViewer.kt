@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -44,6 +46,12 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.xsecurity.scanner.R
+import org.xsecurity.scanner.edr.EdrAlertStore
+import org.xsecurity.scanner.edr.EdrDiagnosticCode
+import org.xsecurity.scanner.edr.EdrDiagnosticRecord
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * "Gelişmiş (Canlı LogCat)" sekmesi: terminal benzeri canlı log görünümü.
@@ -57,10 +65,14 @@ import org.xsecurity.scanner.R
  */
 @Composable
 fun LogCatViewer(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember { LogCatReaderRepository(scope) }
     val entries by repository.entries.collectAsState()
     val error by repository.error.collectAsState()
+    val diagnostics by EdrAlertStore.diagnostics.collectAsState()
+    val diagnosticFormatter = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()) }
+    val recentDiagnostics = remember(diagnostics) { diagnostics.takeLast(MAX_VISIBLE_EDR_DIAGNOSTICS).asReversed() }
 
     var paused by remember { mutableStateOf(false) }
     var autoScroll by remember { mutableStateOf(true) }
@@ -145,7 +157,10 @@ fun LogCatViewer(modifier: Modifier = Modifier) {
             Button(onClick = { paused = !paused }) {
                 Text(stringResource(if (paused) R.string.logcat_resume else R.string.logcat_pause))
             }
-            OutlinedButton(onClick = { repository.clear() }) {
+            OutlinedButton(onClick = {
+                repository.clear()
+                EdrAlertStore.clearDiagnostics(context)
+            }) {
                 Text(stringResource(R.string.logcat_clear))
             }
         }
@@ -156,6 +171,30 @@ fun LogCatViewer(modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error
             )
+        }
+
+        Text(
+            text = stringResource(R.string.edr_diagnostics_title, diagnostics.size),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold
+        )
+        if (recentDiagnostics.isEmpty()) {
+            Text(
+                text = stringResource(R.string.edr_diagnostics_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 136.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                items(items = recentDiagnostics) { record ->
+                    SavedEdrDiagnosticLine(record, diagnosticFormatter)
+                }
+            }
         }
 
         Box(
@@ -194,6 +233,50 @@ fun LogCatViewer(modifier: Modifier = Modifier) {
 }
 
 @Composable
+private fun SavedEdrDiagnosticLine(
+    record: EdrDiagnosticRecord,
+    formatter: SimpleDateFormat
+) {
+    val context = LocalContext.current
+    val level = when (record.code) {
+        EdrDiagnosticCode.BEHAVIOR_FOREGROUND_START_FAILED,
+        EdrDiagnosticCode.BEHAVIOR_SERVICE_START_REQUEST_FAILED,
+        EdrDiagnosticCode.BEHAVIOR_SERVICE_TIMEOUT,
+        EdrDiagnosticCode.BEHAVIOR_BOOT_DEFERRED_ANDROID_15,
+        EdrDiagnosticCode.APPOPS_MANAGER_UNAVAILABLE,
+        EdrDiagnosticCode.APPOPS_LISTENER_START_FAILED -> 'W'
+        else -> 'I'
+    }
+    val message = context.getString(record.code.messageResource())
+    Text(
+        text = "${formatter.format(Date(record.timestampMillis))} $level XSecurityEDR: $message",
+        fontFamily = FontFamily.Monospace,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        color = if (level == 'W') LogAmber else LogGreen
+    )
+}
+
+private fun EdrDiagnosticCode.messageResource(): Int = when (this) {
+    EdrDiagnosticCode.BEHAVIOR_SERVICE_STARTED -> R.string.edr_diag_service_started
+    EdrDiagnosticCode.BEHAVIOR_FOREGROUND_START_FAILED -> R.string.edr_diag_foreground_start_failed
+    EdrDiagnosticCode.BEHAVIOR_SERVICE_START_REQUEST_FAILED -> R.string.edr_diag_start_request_failed
+    EdrDiagnosticCode.BEHAVIOR_SERVICE_STOPPED -> R.string.edr_diag_service_stopped
+    EdrDiagnosticCode.BEHAVIOR_SERVICE_TIMEOUT -> R.string.edr_diag_service_timeout
+    EdrDiagnosticCode.BEHAVIOR_BOOT_DEFERRED_ANDROID_15 -> R.string.edr_diag_boot_deferred_android_15
+    EdrDiagnosticCode.APPOPS_UNSUPPORTED_API -> R.string.edr_diag_appops_unsupported_api
+    EdrDiagnosticCode.APPOPS_MANAGER_UNAVAILABLE -> R.string.edr_diag_appops_manager_unavailable
+    EdrDiagnosticCode.APPOPS_LISTENER_STARTED -> R.string.edr_diag_appops_listener_started
+    EdrDiagnosticCode.APPOPS_LISTENER_START_FAILED -> R.string.edr_diag_appops_listener_start_failed
+    EdrDiagnosticCode.APPOPS_LISTENER_STOPPED -> R.string.edr_diag_appops_listener_stopped
+    EdrDiagnosticCode.APPOPS_EVENT_OBSERVED -> R.string.edr_diag_appops_event_observed
+    EdrDiagnosticCode.ACCESSIBILITY_CONNECTED -> R.string.edr_diag_accessibility_connected
+    EdrDiagnosticCode.ACCESSIBILITY_EVENT_OBSERVED -> R.string.edr_diag_accessibility_event_observed
+    EdrDiagnosticCode.ACCESSIBILITY_INTERRUPTED -> R.string.edr_diag_accessibility_interrupted
+    EdrDiagnosticCode.ACCESSIBILITY_DESTROYED -> R.string.edr_diag_accessibility_destroyed
+}
+
+@Composable
 private fun LogLine(entry: LogEntry) {
     val text = remember(entry) {
         buildAnnotatedString {
@@ -227,6 +310,8 @@ private fun levelColor(level: Char): Color = when (level) {
     'E' -> LogRed
     else -> LogPurple
 }
+
+private const val MAX_VISIBLE_EDR_DIAGNOSTICS = 20
 
 private val TerminalBackground = Color(0xFF0B0F14)
 private val TerminalForeground = Color(0xFFE6E6E6)

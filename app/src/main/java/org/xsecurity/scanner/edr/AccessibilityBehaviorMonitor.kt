@@ -37,6 +37,7 @@ class AccessibilityBehaviorMonitor : AccessibilityService() {
         info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         info.feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
         serviceInfo = info
+        EdrAlertStore.recordDiagnostic(this, EdrDiagnosticCode.ACCESSIBILITY_CONNECTED)
         Log.i(EdrTriggerPolicy.TAG, "Accessibility behavior monitor connected")
     }
 
@@ -49,6 +50,8 @@ class AccessibilityBehaviorMonitor : AccessibilityService() {
         // This is deliberately the first package decision: trusted apps produce no EDR
         // state change, classification, notification, or log entry.
         if (TrustedPackagePolicy.isTrusted(eventPackage, ownPackage, customTrustedPackages)) return
+        // Record only that a non-trusted window event arrived; never persist package/class/content.
+        EdrAlertStore.recordDiagnostic(this, EdrDiagnosticCode.ACCESSIBILITY_EVENT_OBSERVED)
 
         val className = event.className?.toString()
         if (OverlayPolicy.isGenericViewClass(className)) return
@@ -78,7 +81,13 @@ class AccessibilityBehaviorMonitor : AccessibilityService() {
     }
 
     override fun onInterrupt() {
+        EdrAlertStore.recordDiagnostic(this, EdrDiagnosticCode.ACCESSIBILITY_INTERRUPTED)
         Log.i(EdrTriggerPolicy.TAG, "Accessibility behavior monitor interrupted")
+    }
+
+    override fun onDestroy() {
+        EdrAlertStore.recordDiagnostic(this, EdrDiagnosticCode.ACCESSIBILITY_DESTROYED)
+        super.onDestroy()
     }
 }
 

@@ -85,8 +85,24 @@ class ClamAvDatabaseParserTest {
     }
 
     @Test
-    fun fileSizeBoundsFieldIsAccepted() {
-        val db = parser.parseLines(listOf("M:0:0:4142:68-"))
+    fun unsupportedFileSizeBoundsAreRejectedInsteadOfIgnored() {
+        val db = parser.parseLines(listOf("M:0:0:4142:68-", "N:0:0:4344"))
         assertEquals(1, db.size)
+        assertEquals(1, db.stats.malformed)
+        assertTrue(db.stats.isPartial)
+    }
+
+    @Test
+    fun invalidTargetTypesAreRejectedAndCounted() {
+        val db = parser.parseLines(
+            listOf(
+                "BadName:unknown:*:4142",
+                "NegativeType:-1:*:4142",
+                "Good:0:*:4344"
+            )
+        )
+        assertEquals(listOf("Good"), db.signatures.map { it.name })
+        assertEquals(2, db.stats.malformed)
+        assertTrue(db.stats.isPartial)
     }
 }

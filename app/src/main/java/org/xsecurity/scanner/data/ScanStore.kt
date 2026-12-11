@@ -21,7 +21,10 @@ data class EngineInfo(
     val yaraSource: String?,
     val clamSource: String?,
     val hashSource: String? = null,
-    val warnings: List<String>
+    val warnings: List<String>,
+    val yaraNativeRuleCount: Int = 0,
+    val yaraNativeRequiredRuleCount: Int = 0,
+    val yaraNativeProblems: List<String> = emptyList()
 ) {
     val isReady: Boolean get() = yaraPatterns > 0 || clamSignatures > 0 || hashSignatures > 0
 
@@ -40,6 +43,9 @@ data class EngineInfo(
             yaraSource = yaraPath,
             clamSource = clamPath,
             hashSource = hashPath,
+            yaraNativeRuleCount = engine.yaraNativeRuleCount,
+            yaraNativeRequiredRuleCount = engine.yaraNativeRequiredRuleCount,
+            yaraNativeProblems = engine.yaraNativeProblems,
             // P0 false-positive brake, logged on every engine surface: rule IDs the denylist
             // dropped at load are named here (the merged stats keep them in skippedRuleNames).
             warnings = engine.yaraStats.skippedRuleNames

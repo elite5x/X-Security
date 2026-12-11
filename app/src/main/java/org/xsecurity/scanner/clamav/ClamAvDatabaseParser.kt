@@ -7,7 +7,8 @@ import java.io.File
 /**
  * ClamAV `.ndb` veritabani okuyucu.
  *
- * Satir formati: `Name:TargetType:Offset:HexSignature[:MinSize,MaxSize]`
+ * Desteklenen satir formati: `Name:TargetType:Offset:HexSignature` (tam olarak 4 alan).
+ * Istege bagli MinSize/MaxSize alanlari uygulanmadigi icin reddedilir; sessizce yok sayilmaz.
  *
  * Desteklenenler:
  *  - literal hex baytlari ve `??` / `A?` / `?B` nibble jokerleri,
@@ -141,12 +142,12 @@ class ClamAvDatabaseParser {
 
     internal fun parseLine(line: String): ParsedLine? {
         val parts = line.split(':')
-        if (parts.size < 4 || parts.size > 5) return null
+        if (parts.size != 4) return null
 
         val name = parts[0].trim()
         if (name.isEmpty()) return null
 
-        val targetType = parts[1].trim().toIntOrNull() ?: -1
+        val targetType = parts[1].trim().toIntOrNull()?.takeIf { it >= 0 } ?: return null
 
         val hex = parts[3].trim()
         if (hex.isEmpty() || HexPatternCodec.looksUnsupported(hex)) return null

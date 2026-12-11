@@ -55,10 +55,12 @@ not as an LLM or chat model.
   semantics and normalization were not supplied for verification. Unknown dimensions
   are passed as zero because the graph has no mask input; the observed-feature count
   is retained to expose this gap.
-- The GökX assessment record stores only raw reconstruction MSE, feature coverage,
-  evaluated/skipped counts, model hash, and provisional feature-schema identifier. It
-  does not persist the feature vector, DEX bytes, file path, app label, screen text, or
-  media, and GökX sends none of them. Existing X-Security scan/history records retain
+- The GökX assessment record stores raw reconstruction MSE, feature coverage,
+  evaluated/skipped counts, model hash, and provisional feature-schema identifier. If
+  inference is unavailable, it may also store one fixed diagnostic code (native runtime,
+  model/session, or inference failure); it never stores exception text or paths. It does
+  not persist the feature vector, DEX bytes, file path, app label, screen text, or media,
+  and GökX sends none of them. Existing X-Security scan/history records retain
   their pre-existing metadata behavior. No Dropbox uploader or model updater was added.
 
 ## Safety and calibration boundary

@@ -73,9 +73,11 @@ class BehavioralEdrService : Service() {
     override fun onCreate() {
         super.onCreate()
         detailedWatching = false
+        running = false
         ensureChannels(this)
         // 5 saniye kuralı: startForegroundService sonrası bildirim hemen verilmeli.
-        startInForeground()
+        if (!startInForeground()) return
+        recordDiagnostic(EdrDiagnosticCode.BEHAVIOR_SERVICE_STARTED)
         startWatching()
         running = true
     }
@@ -85,17 +87,24 @@ class BehavioralEdrService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (!running) {
+            // A foreground-start failure must not be resurrected in a sticky retry loop.
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         return START_STICKY
     }
 
     override fun onDestroy() {
         running = false
+        recordDiagnostic(EdrDiagnosticCode.BEHAVIOR_SERVICE_STOPPED)
         stopWatching()
         super.onDestroy()
     }
 
     /** Android 15+: dataSync ön plan servisleri için sistem zaman sınırı doldu. */
     override fun onTimeout(startId: Int, fgsType: Int) {
+        recordDiagnostic(EdrDiagnosticCode.BEHAVIOR_SERVICE_TIMEOUT)
         showPausedNotification(this)
         stopSelf()
     }
@@ -108,6 +117,7 @@ class BehavioralEdrService : Service() {
                 "AppOps active watching requires API 30+; EDR dormant on API " +
                     "${Build.VERSION.SDK_INT}"
             )
+            recordDiagnostic(EdrDiagnosticCode.APPOPS_UNSUPPORTED_API)
             return
         }
         startWatchingApi30()
@@ -119,6 +129,7 @@ class BehavioralEdrService : Service() {
         if (ops == null) {
             detailedWatching = false
             Log.w(EdrTriggerPolicy.TAG, "AppOpsManager unavailable; EDR cannot watch")
+            recordDiagnostic(EdrDiagnosticCode.APPOPS_MANAGER_UNAVAILABLE)
             return
         }
         try {
@@ -132,9 +143,15 @@ class BehavioralEdrService : Service() {
             newWatcher.start()
             watcher = newWatcher
             detailedWatching = true
-        } catch (error: Exception) {
+            recordDiagnostic(EdrDiagnosticCode.APPOPS_LISTENER_STARTED)
+        } catch (_: Exception) {
             detailedWatching = false
-            Log.w(EdrTriggerPolicy.TAG, "startWatchingActive failed: ${error.message}")
+            Log.w(EdrTriggerPolicy.TAG, "startWatchingActive failed")
+            recordDiagnostic(EdrDiagnosticCode.APPOPS_LISTENER_START_FAILED)
+        } catch (_: LinkageError) {
+            detailedWatching = false
+            Log.w(EdrTriggerPolicy.TAG, "startWatchingActive is unavailable in this runtime")
+            recordDiagnostic(EdrDiagnosticCode.APPOPS_LISTENER_START_FAILED)
         }
     }
 
@@ -151,7 +168,10 @@ class BehavioralEdrService : Service() {
     private fun stopWatchingApi30() {
         val current = watcher as? EdrAppOpsWatcher
         watcher = null
-        if (current != null) runCatching { current.stop() }
+        if (current != null) {
+            runCatching { current.stop() }
+            recordDiagnostic(EdrDiagnosticCode.APPOPS_LISTENER_STOPPED)
+        }
     }
 
     private fun handleOpActive(op: String?, packageName: String?, active: Boolean) {
@@ -159,6 +179,7 @@ class BehavioralEdrService : Service() {
         // Trusted packages are excluded before process/foreground lookup and before any EDR log.
         if (TrustedPackagesStore.isTrusted(this, packageName)) return
         if (!EdrTriggerPolicy.isWatchedOp(op)) return
+        recordDiagnostic(EdrDiagnosticCode.APPOPS_EVENT_OBSERVED)
         // Not: ayrıcalıksız kurulumda geri çağrılar yalnızca kendi UID'miz için
         // gelir; X-Security kamera/mikrofon kullanmadığı için kendi paketimiz
         // dahil her aktifleşme değerlendirilir (atlama yok).
@@ -212,9 +233,9 @@ class BehavioralEdrService : Service() {
         runCatching { getSystemService(PowerManager::class.java)?.isInteractive }
             .getOrNull() ?: true
 
-    private fun startInForeground() {
+    private fun startInForeground(): Boolean {
         val notification = buildServiceNotification()
-        try {
+        return try {
             // Depodaki kanıtlanmış kalıp (bkz. RealtimeProtectionService):
             // ServiceCompat API 29 altında türü zaten yok sayar.
             ServiceCompat.startForeground(
@@ -223,10 +244,25 @@ class BehavioralEdrService : Service() {
                 notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             )
-        } catch (error: Exception) {
+            true
+        } catch (_: Exception) {
             // Android 12+ arka plandan başlatma kısıtı veya izin eksiği: sessizce kapan.
+            recordDiagnostic(EdrDiagnosticCode.BEHAVIOR_FOREGROUND_START_FAILED)
+            running = false
+            detailedWatching = false
             stopSelf()
+            false
+        } catch (_: LinkageError) {
+            recordDiagnostic(EdrDiagnosticCode.BEHAVIOR_FOREGROUND_START_FAILED)
+            running = false
+            detailedWatching = false
+            stopSelf()
+            false
         }
+    }
+
+    private fun recordDiagnostic(code: EdrDiagnosticCode) {
+        runCatching { EdrAlertStore.recordDiagnostic(applicationContext, code) }
     }
 
     private fun buildServiceNotification(): Notification =
@@ -270,6 +306,12 @@ class BehavioralEdrService : Service() {
                 }
             } catch (_: Exception) {
                 // Arka plandan başlatma kısıtı: kullanıcı uygulamayı açtığında tekrar denenir.
+                runCatching {
+                    EdrAlertStore.recordDiagnostic(
+                        context.applicationContext,
+                        EdrDiagnosticCode.BEHAVIOR_SERVICE_START_REQUEST_FAILED
+                    )
+                }
             }
         }
 

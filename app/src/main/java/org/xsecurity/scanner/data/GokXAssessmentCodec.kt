@@ -14,6 +14,7 @@ internal object GokXAssessmentCodec {
         put("skippedApks", assessment.skippedApkCount)
         put("modelSha256", assessment.modelSha256)
         put("featureSchema", assessment.featureSchema)
+        put("diagnosticCode", assessment.diagnosticCode?.name ?: JSONObject.NULL)
     }
 
     fun decode(json: JSONObject?): GokXAssessment? {
@@ -38,7 +39,14 @@ internal object GokXAssessmentCodec {
                     ?: GokXAssessment.MODEL_SHA256,
                 featureSchema = json.optString("featureSchema", "unknown")
                     .takeIf { it.isNotBlank() && it.length <= 64 }
-                    ?: "unknown"
+                    ?: "unknown",
+                diagnosticCode = if (status == GokXAssessment.Status.UNAVAILABLE) {
+                    runCatching {
+                        GokXAssessment.DiagnosticCode.valueOf(json.optString("diagnosticCode"))
+                    }.getOrNull()
+                } else {
+                    null
+                }
             )
         }.getOrNull()
     }

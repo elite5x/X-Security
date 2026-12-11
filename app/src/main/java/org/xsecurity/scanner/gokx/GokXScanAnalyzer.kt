@@ -31,6 +31,8 @@ internal object GokXScanAnalyzer {
 
         val vector = try {
             GokXFeatureExtractor.extract(context.applicationContext, apkFile, signatureResult, installedApp)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             null
         } ?: return signatureResult.copy(
@@ -43,34 +45,70 @@ internal object GokXScanAnalyzer {
         // The user may have turned GökX off while the signature scan/extraction was running.
         if (!GokXSettings.isEnabled(context)) return signatureResult
 
+        val runtime = try {
+            GokXOnnxRuntime.get(context.applicationContext)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            return signatureResult.copy(
+                gokxAssessment = unavailableAssessment(vector, initializationFailureCode(error))
+            )
+        } catch (error: LinkageError) {
+            return signatureResult.copy(
+                gokxAssessment = unavailableAssessment(
+                    vector,
+                    GokXAssessment.DiagnosticCode.NATIVE_RUNTIME_UNAVAILABLE
+                )
+            )
+        }
+
         val assessment = try {
-            val engine = GokXOnnxRuntime.get(context.applicationContext)
-            val rawMse = engine.reconstructionMse(vector)
+            val rawMse = runtime.reconstructionMse(vector)
             GokXAssessment(
                 status = GokXAssessment.Status.UNCALIBRATED,
                 rawMse = rawMse,
                 observedFeatureCount = vector.observedFeatureCount,
                 evaluatedApkCount = 1,
-                modelSha256 = engine.modelSha256
+                modelSha256 = runtime.modelSha256
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            GokXAssessment(
-                status = GokXAssessment.Status.UNAVAILABLE,
-                observedFeatureCount = vector.observedFeatureCount,
-                skippedApkCount = 1
+            unavailableAssessment(
+                vector,
+                GokXAssessment.DiagnosticCode.INFERENCE_FAILED,
+                runtime.modelSha256
             )
         } catch (_: LinkageError) {
-            // An absent/incompatible native AAR disables GökX only; signatures remain valid.
-            GokXAssessment(
-                status = GokXAssessment.Status.UNAVAILABLE,
-                observedFeatureCount = vector.observedFeatureCount,
-                skippedApkCount = 1
+            unavailableAssessment(
+                vector,
+                GokXAssessment.DiagnosticCode.NATIVE_RUNTIME_UNAVAILABLE,
+                runtime.modelSha256
             )
         }
 
         // Deliberately only attach diagnostic metadata: status, findings, and actions are unchanged.
         return signatureResult.copy(gokxAssessment = assessment)
+    }
+
+    private fun unavailableAssessment(
+        vector: GokXFeatureVector,
+        code: GokXAssessment.DiagnosticCode,
+        modelSha256: String = GokXAssessment.MODEL_SHA256
+    ) = GokXAssessment(
+        status = GokXAssessment.Status.UNAVAILABLE,
+        observedFeatureCount = vector.observedFeatureCount,
+        skippedApkCount = 1,
+        modelSha256 = modelSha256,
+        diagnosticCode = code
+    )
+
+    private fun initializationFailureCode(error: Throwable): GokXAssessment.DiagnosticCode {
+        var cause: Throwable? = error
+        repeat(8) {
+            if (cause is LinkageError) return GokXAssessment.DiagnosticCode.NATIVE_RUNTIME_UNAVAILABLE
+            cause = cause?.cause
+        }
+        return GokXAssessment.DiagnosticCode.MODEL_OR_SESSION_UNAVAILABLE
     }
 }

@@ -46,6 +46,14 @@ class ApkScannerEngine private constructor(
     private val yaraCompiled: YaraScanner.Compiled
 ) {
     val yaraPatternCount: Int = yaraCompiled.patternCount
+    /** Number of native-only rules successfully compiled by YARA-X. */
+    val yaraNativeRuleCount: Int = yaraCompiled.nativeRuleToRuleIndex.size
+    /** Per-rule native compilation failures retained for the dashboard diagnostic. */
+    val yaraNativeProblems: List<String> = yaraCompiled.nativeCompileProblems.map {
+        "${it.ruleName}: ${it.message}"
+    }
+    /** Successfully compiled plus failed native-only candidates; zero means YARA-X was not needed. */
+    val yaraNativeRequiredRuleCount: Int = yaraNativeRuleCount + yaraNativeProblems.size
     val clamAvSignatureCount: Int = clamAvDatabase?.size ?: 0
     val hashSignatureCount: Int = hashDatabase?.size ?: 0
     val hasAnyPattern: Boolean
@@ -354,9 +362,14 @@ class ApkScannerEngine private constructor(
                 yaraStats.unparsableRules > 0 ||
                 yaraStats.unsupportedStrings > 0 ||
                 yaraStats.approximateConditions > 0 ||
+                clamAvDatabase?.stats?.isPartial == true ||
+                (hashDatabase?.stats?.malformed ?: 0) > 0 ||
                 warnings.any {
                     it.startsWith("YARA layer failed to load:") ||
-                        it.startsWith("Community YARA source failed to load")
+                        it.startsWith("Community YARA source failed to load") ||
+                        it.startsWith("Community hash source failed to load") ||
+                        it.startsWith("ClamAV layer failed to load:") ||
+                        it.startsWith("ClamAV hash layer failed to load:")
                 },
             threats = threats,
             bytesScanned = scanned,

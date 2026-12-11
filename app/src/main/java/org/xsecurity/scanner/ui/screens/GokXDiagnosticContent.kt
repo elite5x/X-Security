@@ -45,11 +45,20 @@ internal fun GokXDiagnosticContent(assessment: GokXAssessment) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        GokXAssessment.Status.UNAVAILABLE -> Text(
-            text = stringResource(R.string.gokx_unavailable),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        GokXAssessment.Status.UNAVAILABLE -> {
+            Text(
+                text = stringResource(R.string.gokx_unavailable),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            assessment.diagnosticCode?.let { code ->
+                Text(
+                    text = stringResource(code.messageResource()),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
         GokXAssessment.Status.UNSUPPORTED_INPUT -> Text(
             text = stringResource(R.string.gokx_unsupported),
             style = MaterialTheme.typography.bodySmall,
@@ -61,4 +70,10 @@ internal fun GokXDiagnosticContent(assessment: GokXAssessment) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+}
+
+private fun GokXAssessment.DiagnosticCode.messageResource(): Int = when (this) {
+    GokXAssessment.DiagnosticCode.NATIVE_RUNTIME_UNAVAILABLE -> R.string.gokx_native_runtime_unavailable
+    GokXAssessment.DiagnosticCode.MODEL_OR_SESSION_UNAVAILABLE -> R.string.gokx_model_unavailable
+    GokXAssessment.DiagnosticCode.INFERENCE_FAILED -> R.string.gokx_inference_failed
 }

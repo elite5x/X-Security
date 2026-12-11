@@ -48,8 +48,14 @@
 
     <string name="engine_title">Motor ve imzalar</string>
     <string name="engine_not_loaded">İmza veritabanı yüklenemedi. Aşağıdaki dosyalardan birini seçin veya var olanı onarın.</string>
+    <string name="engine_load_error_details">Motor yükleme ayrıntısı</string>
     <string name="engine_yara_rules">YARA kuralı</string>
     <string name="engine_yara_patterns">YARA kalıbı</string>
+    <string name="engine_yarax_native_rules">YARA-X native kuralı</string>
+    <string name="engine_yarax_not_required">Yüklü kurallar YARA-X gerektirmiyor</string>
+    <string name="engine_yarax_ready">%2$d kuralın %1$d tanesi derlendi; JNI başlatıldı</string>
+    <string name="engine_yarax_partial">%2$d kuralın %1$d tanesi derlendi; hata ayrıntılarına bakın</string>
+    <string name="engine_yarax_failure_details">YARA-X native kural başlatma/derleme ayrıntıları</string>
     <string name="engine_clam_signatures">ClamAV imzası</string>
     <string name="engine_hash_signatures">ClamAV hash imzası</string>
     <string name="engine_pick_yara">.yar seç</string>
@@ -265,6 +271,24 @@
     <string name="logcat_empty">Henüz eşleşen log satırı yok. Uygulama tarama veya güncelleme yaparken loglar burada görünür.</string>
     <string name="logcat_lines">%1$d satır</string>
     <string name="logcat_error">Log okuyucu kullanılamıyor: %1$s</string>
+    <string name="edr_diagnostics_title">Kaydedilmiş EDR servis tanıları (%1$d)</string>
+    <string name="edr_diagnostics_empty">Henüz EDR yaşam döngüsü olayı kaydedilmedi. Bu yerel kayıt servis durumunu gösterir; cihaz genelindeki uygulama etkinliğini izlemez.</string>
+    <string name="edr_diag_service_started">Davranış izleme servisi ön planda başlatıldı.</string>
+    <string name="edr_diag_foreground_start_failed">Davranış izleme servisi ön planda başlatılamadı ve durdu.</string>
+    <string name="edr_diag_start_request_failed">Android davranış izleme servisinin başlatma isteğini engelledi.</string>
+    <string name="edr_diag_service_stopped">Davranış izleme servisi durdu.</string>
+    <string name="edr_diag_service_timeout">Android, data-sync ön plan servisini süre sınırı dolduğu için durdurdu.</string>
+    <string name="edr_diag_boot_deferred_android_15">Android 15, bu data-sync ön plan servisinin açılışta başlamasını engelliyor; korumayı sürdürmek için X-Security’yi açın.</string>
+    <string name="edr_diag_appops_unsupported_api">AppOps etkin-olay izleme Android 11 veya üstünü gerektirir.</string>
+    <string name="edr_diag_appops_manager_unavailable">Android AppOps servisine erişilemiyor.</string>
+    <string name="edr_diag_appops_listener_started">AppOps dinleyicisi kaydedildi; normal kurulumlar yalnızca Android’in X-Security’ye açtığı olayları görebilir.</string>
+    <string name="edr_diag_appops_listener_start_failed">AppOps dinleyicisi kaydedilemedi.</string>
+    <string name="edr_diag_appops_listener_stopped">AppOps dinleyicisi durduruldu.</string>
+    <string name="edr_diag_appops_event_observed">AppOps kamera/mikrofon geri çağrısı geldi; paket bilgisi kaydedilmedi.</string>
+    <string name="edr_diag_accessibility_connected">Erişilebilirlik overlay izleyicisi bağlandı.</string>
+    <string name="edr_diag_accessibility_event_observed">Güvenilir olmayan bir erişilebilirlik pencere olayı geldi; paket bilgisi kaydedilmedi.</string>
+    <string name="edr_diag_accessibility_interrupted">Erişilebilirlik overlay izleyicisi kesintiye uğradı.</string>
+    <string name="edr_diag_accessibility_destroyed">Erişilebilirlik overlay izleyicisi bağlantısı kesildi.</string>
 
     <!-- Rootless davranışsal EDR -->
     <string name="edr_service_channel_name">Davranış izleyici</string>
@@ -323,6 +347,8 @@
     <string name="edr_card_open_accessibility">Erişilebilirlik ayarlarını aç</string>
     <string name="edr_card_alerts">Son 24 saatte cihazda kaydedilen %1$d uyarı</string>
     <string name="edr_card_no_alerts">Son 24 saatte cihazda kaydedilen uyarı yok; bu, şüpheli etkinlik olmadığı anlamına gelmez.</string>
+    <string name="edr_card_diagnostics_hint">Servis, AppOps ve erişilebilirlik yaşam döngüsü olayları paket adı olmadan yerel olarak kaydedilir. Görmek için Geçmiş’in Gelişmiş sekmesini açın.</string>
+    <string name="edr_card_open_diagnostics">Geçmişi aç</string>
 
     <!-- Gizlilik Danışmanı -->
     <string name="privacy_title">Gizlilik Danışmanı</string>
@@ -614,11 +640,15 @@
     <string name="gokx_settings_toggle">APK taramalarında GökX’i çalıştır</string>
     <string name="gokx_settings_toggle_desc">Açıldığında dosya/cihaz taramalarından sonra ve mevcut koruma açıksa kurulum taramasında çalışır. Varsayılan olarak kapalıdır.</string>
     <string name="gokx_title">GökX model tanısı</string>
+    <string name="gokx_no_result">Henüz GökX sonucu yok. GökX isteğe bağlıdır ve varsayılan olarak kapalıdır; yalnızca desteklenen bir APK taraması tamamen bittikten sonra çalışır. Ayarlar’dan açıp yeniden tarayın.</string>
     <string name="gokx_mse">Ham yeniden kurma hatası: %1$s</string>
     <string name="gokx_coverage">Gözlenen giriş boyutları: %1$d / %2$d</string>
     <string name="gokx_apk_counts">İncelenen APK girdisi: %1$d · atlanan: %2$d</string>
     <string name="gokx_not_a_verdict">Yalnızca tanıdır; olasılık veya kötü amaçlı yazılım hükmü değildir. Özellik eşlemesi ve eşik doğrulanmadı; bu sonuç tarama bulgularını değiştirmez ve işlem başlatmaz.</string>
     <string name="gokx_unavailable">GökX çıkarımı kullanılamadı. İmza taramasının sonucu değişmedi.</string>
+    <string name="gokx_native_runtime_unavailable">ONNX native runtime yüklenemedi. Model/runtime kütüphanesinin bu cihaz ABI’si için bulunduğunu doğrulayın.</string>
+    <string name="gokx_model_unavailable">Paketlenmiş model bütünlük denetiminden geçemedi veya çıkarım oturumu açılamadı.</string>
+    <string name="gokx_inference_failed">ONNX oturumu açıldı ancak çıkarım tamamlanamadı.</string>
     <string name="gokx_unsupported">Hedef desteklenen bir APK olarak doğrulanamadığı için GökX çalışmadı.</string>
     <string name="gokx_incomplete">İmza taraması tamamlanmadığı için GökX atlandı.</string>
 </resources>
