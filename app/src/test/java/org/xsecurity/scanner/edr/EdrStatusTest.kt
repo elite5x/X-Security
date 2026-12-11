@@ -102,7 +102,9 @@ class EdrStatusTest {
         )
         assertEquals(2, afterWindow.size)
 
-        val bounded = (1L..(EdrAlertStore.MAX_DIAGNOSTICS + 5)).fold(emptyList()) { acc, now ->
+        val bounded = (1L..(EdrAlertStore.MAX_DIAGNOSTICS + 5)).fold(
+            emptyList<EdrDiagnosticRecord>()
+        ) { acc, now ->
             EdrAlertStore.appendDiagnostic(acc, EdrDiagnosticCode.BEHAVIOR_SERVICE_STARTED, now)
         }
         assertEquals(EdrAlertStore.MAX_DIAGNOSTICS, bounded.size)
